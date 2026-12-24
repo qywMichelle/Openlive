@@ -59,3 +59,17 @@ helperPosts、requests（主播模型发起）、cancelled、errors、recoveries
 4. 在浏览器开发工具临时阻止本页的 `*/api/decide`，等主决策降级后取消阻止并点「重连 DeepSeek」。检查计划、记忆、待答和历史。
    预备下一段失败只会触发本段结束后再观察。若调试授权已过期，先保存复盘，重新打开授权页会开新场。
 5. 发「我要投诉」，接管并标记处理，结束后点「试播复盘」下载。核对待答、平均首答、失败和重连。试完可用 `openlive-next stop` 撤销授权。
+
+## 个人预览的复现方式
+
+复用 OPS-03 的 scripts/webide.py 和 debug.js，独立端口、启动命令和授权目录。只支持本人可信的单用户环境。
+在仓库根目录执行 `python3 scripts/export_studio.py > /tmp/studio.html` 得到离线页，不包含模型密钥。
+按 prototypes/studio/README.md 启动 8111 直连。把离线页命名为 studio.html，与上述两个脚本一起放入
+权限为 0700 的独立私有目录。目录内的 url 文件只写本人的完整 WebIDE 预览地址，结尾为 `/p/8112/`。
+把 PATH 中的 openlive-next 软链接指向该目录下可执行的 webide.py。运行 `python3 -B webide.py serve`。
+网页在启动时加载到内存，改动后需重新导出并重启该预览。入口可匿名读取离线资源，禁止放置真实资料。
+一次性入口两分钟有效，当前标签授权八小时。会话隔离，撤销不停止已经发出的请求。调试进程没有开机自启。
+
+本地验证使用 `UV_OFFLINE=1 make check`，原型目录另跑 `node --test *.test.js` 和 `python3 -B -m unittest discover -q`。
+Chromium 验证 320–1440 宽度、弹窗、模拟上游、节流和唤醒。真实 WebIDE 路径验证匿名离线、
+一次性授权、刷新、关闭联网的本地检索和撤销，三次主播决策均由浏览器拦截。真实模型短测仅经过直连。
