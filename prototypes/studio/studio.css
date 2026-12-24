@@ -154,7 +154,19 @@ dialog .primary { width:100% }
 .local select { color:var(--ink); font-size:13px; max-width:195px; height:34px }
 .local:has([value=mock]:checked) i { background:#999bb0 }
 .local:has([value=ai]:checked) select { color:var(--violet); font-weight:600 }
-#hint.notice { color:#a4460b }
+.local:has(#brain.offline) i { background:#dc790e }
+.local #brain.offline { color:#a4460b }
+#recovery { gap:10px; padding:10px 14px; background:#fff6e9; color:#904506; font-size:13px }
+#reconnect { padding:6px 9px; border:1px solid #ebc29a; border-radius:8px; flex-shrink:0 }
+#reconnect:disabled { opacity:.55 }
+.planTitle { gap:8px; flex-wrap:wrap }
+#review, #reviewDialog #refreshReview { color:var(--violet); background:#f3f0ff; border-radius:8px; padding:6px 10px; font-size:13px }
+#progress { margin-left:auto }
+#reviewDialog { width:min(520px,94%); padding:20px }
+#reviewDialog p, #reviewTime, #reviewStats dt { font-size:13px; color:#5b5c70 }
+#reviewStats { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:8px }
+#reviewStats div { background:#f6f7fb; padding:10px; border-radius:9px }
+#reviewStats dd { margin:2px 0 0; font-size:17px; font-weight:600; font-variant-numeric:tabular-nums }
 @media(max-width:580px) {
   .local select { max-width:140px; font-size:12px }
   .brand { font-size:16px }

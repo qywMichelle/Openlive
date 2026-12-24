@@ -34,7 +34,7 @@
 </div></header>
 <main class="wrap">
   <div class="heading">
-    <h1>模拟直播间 <small>v0.5</small></h1>
+    <h1>模拟直播间 <small>v0.6</small></h1>
     <label class="selector"><svg><use href="#layers"/></svg>
       <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
     </label>
@@ -69,6 +69,10 @@
             <option value="1">1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option><option value="4">4.0×</option>
           </select><svg><use href="#down"/></svg>
         </label>
+      </div>
+      <div class="row" id="recovery" hidden>
+        <span id="modelStatus" role="status"></span>
+        <button id="reconnect">重连 DeepSeek</button>
       </div>
       <form id="manual" hidden>
         <p id="request" role="alert"></p>
@@ -126,7 +130,11 @@
       </form>
     </section>
     <section class="card flow">
-      <div class="row"><h2><svg><use href="#timeline"/></svg>直播计划</h2><span id="progress"></span></div>
+      <div class="row planTitle">
+        <h2><svg><use href="#timeline"/></svg>直播计划</h2>
+        <button id="review" aria-haspopup="dialog" hidden>试播复盘</button>
+        <span id="progress"></span>
+      </div>
       <ol id="steps"></ol>
       <div id="insights">
         <div><b>最近决策</b><span id="summary"></span></div>
@@ -146,11 +154,18 @@
     </section>
   </div>
 </main>
+<dialog id="reviewDialog" aria-labelledby="reviewTitle">
+  <form method="dialog" class="row"><h2 id="reviewTitle">试播复盘</h2><button aria-label="关闭">×</button></form>
+  <div class="row"><span id="reviewTime"></span><button id="refreshReview">刷新数据</button></div>
+  <dl id="reviewStats"></dl>
+  <p>只统计开播后收到的弹幕。漏答率按未略过的弹幕计算，待答含回复中和转人工的弹幕。首答按模拟时间计算，统计到首次完整回复。</p>
+  <button class="primary" id="downloadReview">下载统计 JSON（不含原文）</button>
+</dialog>
 <dialog id="guide">
   <form method="dialog"><div class="row"><h2>试播指南</h2><button aria-label="关闭">×</button></div>
   <p>试播只显示字幕，没有声音，不会推流。刷新会清空记录。开播前可在右上角切换模式。</p>
   <p>模拟 Agent 使用离线规则演示计划调整和记忆，支持键盘和咖啡两个场景。固定讲稿会按顺序讲解并用关键词回复。</p>
-  <p>选择 DeepSeek 后，开播会持续调用模型。目标、弹幕、计划、场次与观众记忆、发言和工具结果等信息会送往开发机和模型服务。使用 Cowork 版时，Cowork 会中转这些信息。请勿输入敏感信息。模型不可用时，本场切回模拟 Agent。</p>
+  <p>选择 DeepSeek 后，开播会持续调用模型。目标、弹幕、计划、场次与观众记忆、发言和工具结果等信息会送往开发机和模型服务。使用 Cowork 版时，Cowork 会中转这些信息。请勿输入敏感信息。模型不可用时自动切回离线模拟，可点击「重连 DeepSeek」继续本场试播。重连会再次调用模型。</p>
   <h3>查看直播资料</h3>
   <p>打开「资料」可查看本场模拟商品与检索记录。助理会根据弹幕提前查找本地资料，主播也能主动查询。弹幕编号对应「实时弹幕」中的 # 标记。</p>
   <p>支持在线助理的服务会在选择 DeepSeek 后显示两个可选开关。「智能筛选」会将新弹幕交给 DeepSeek 额外分析，可能产生费用。「联网查百科」仅用预设公开关键词查询中文维基百科，不发弹幕原文或观众身份。百科内容仅供参考。</p>

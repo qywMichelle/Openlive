@@ -3,7 +3,9 @@
 import asyncio
 import getpass
 import os
+from http.client import HTTPException as ProtocolError
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 import research
 import uvicorn
@@ -76,8 +78,16 @@ def create_app(endpoint, key):
                 raise HTTPException(499)
             try:
                 return await asyncio.to_thread(worker.decide, cue, endpoint, key)
-            except (OSError, ValueError, IndexError, KeyError, TypeError):
-                raise HTTPException(502, "Model unavailable") from None
+            except HTTPError as error:
+                # Only expose the failure category. Provider bodies and URLs may be private.
+                error.close()
+                status = {401: 401, 403: 401, 408: 504, 429: 429, 504: 504}.get(error.code, 503)
+                raise HTTPException(status) from None
+            except (OSError, ProtocolError) as error:
+                reason = error.reason if isinstance(error, URLError) else error
+                raise HTTPException(504 if isinstance(reason, TimeoutError) else 503) from None
+            except (ValueError, IndexError, KeyError, TypeError, RecursionError):
+                raise HTTPException(502, "Invalid model output") from None
 
     @app.get("/")
     async def home():

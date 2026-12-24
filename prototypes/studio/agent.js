@@ -71,6 +71,12 @@ class AgentSimulation extends BaseSimulation {
     super(scene, auto)
     this.goal = validText(goal, 160) ? goal.trim() : defaultGoal(this.scene)
     this.decide = decide
+    this.reconnecting = false
+    this.failureReason = ''
+    this.onlinePlan = null
+    this.metrics = { answered: 0, handled: 0, dismissed: 0, duplicates: 0,
+      requests: 0, cancelled: 0, errors: 0, recoveries: 0 }
+    this.replyDelay = 0
     this.wallNow = wallNow
     this.wallBefore = 0
     this.plan = []
@@ -94,6 +100,54 @@ class AgentSimulation extends BaseSimulation {
     this.lastSpokenSerial = -1
     this.searches = new Set()
     this.clearGuard()
+  }
+
+  // Aggregate by audience message ID. Do not export authors, chat, notes or model results.
+  review() {
+    const { answered, handled, dismissed } = this.metrics
+    const total = this.serial
+    const pending = total - dismissed - answered - handled
+    return { ...this.metrics, total, pending, helperPosts: this.helper?.count || 0,
+      elapsedMs: this.time, firstReplyMs: answered ? Math.round(this.replyDelay / answered) : null,
+      missRate: total > dismissed ? Math.round(1000 * pending / (total - dismissed)) / 10 : 0 }
+  }
+
+  recordReply(messages, status) {
+    for (const { id, time } of messages) {
+      const prior = this.statuses.get(id)
+      if (prior && prior !== '已转人工') {
+        this.metrics.duplicates++
+        continue
+      }
+      this.statuses.set(id, status)
+      this.metrics.answered++
+      this.replyDelay += this.time - time
+    }
+  }
+
+  reconnect() {
+    if (!this.decide || !this.failed || this.reconnecting || this.manual || this.phase !== 'live') return false
+    this.cancel()
+    this.clearGuard()
+    this.reconnecting = true
+    if (this.current) {
+      this.current.considered = true
+      this.current.waitAfter = null
+    } else this.schedule(0, '手动重连')
+    this.log(this.current ? '本段结束后重连模型' : '正在重连模型')
+    return true
+  }
+
+  useLocal(code) {
+    const reasons = { timeout: '模型响应超时', auth: '调试授权失效', network: '模型服务连接失败',
+      limited: '模型服务限流', format: '模型返回格式异常', invalid: '请求未通过校验', tools: '模型操作全部被拒绝' }
+    this.failureReason = Object.hasOwn(reasons, code) ? reasons[code] : reasons.network
+    if (!this.failed && this.plan.length) this.onlinePlan = this.plan.slice()
+    this.desk.cancel()
+    this.metrics.errors++
+    this.failed = true
+    this.reconnecting = false
+    this.log(this.failureReason + ' · 离线继续，可手动重连')
   }
 
   get research() { return this.desk.records }
@@ -176,7 +230,7 @@ class AgentSimulation extends BaseSimulation {
   clearGuard() {
     this.standby = false
     this.standbyReason = ''
-    this.staleRounds = this.toolRounds = 0
+    this.staleRounds = this.toolRounds = this.waitRounds = 0
     this.evidence = new Set()
     this.searches.clear()
   }
@@ -202,6 +256,13 @@ class AgentSimulation extends BaseSimulation {
     if (completed.some(r => ['dismiss_messages', 'reply_in_chat'].includes(r.name))) {
       this.clearGuard()
       return
+    }
+    // An unfinished plan must not let a silent model poll forever.
+    const waiting = !this.current && this.results.some(r => r.status === '已安排') && !completed.length
+    this.waitRounds = waiting ? this.waitRounds + 1 : 0
+    if (this.waitRounds >= 3 && !this.standby) {
+      this.park('连续三轮等待，现场无变化')
+      return true
     }
     if (this.prepared || (this.current && !turn.preparing) || (!completed.length && !repeated)) return
     let fresh = false
@@ -238,7 +299,7 @@ class AgentSimulation extends BaseSimulation {
     this.advance()
     if (!this.manual) this.helper?.tick(this)
     if (!this.manual && !this.failed) this.desk.tick(this)
-    if (this.standby || (this.wallNow && this.decide && !this.failed && this.wallNow() < this.wallBefore)) return
+    if (this.standby || (this.wallNow && this.decide && (!this.failed || this.reconnecting) && this.wallNow() < this.wallBefore)) return
     if (!this.manual && !this.thinking && this.wakeAt !== null && this.time >= this.wakeAt) {
       this.think(this.wakeReason, this.wakePreparing)
       return
@@ -284,19 +345,26 @@ class AgentSimulation extends BaseSimulation {
 
   think(reason, preparing = false) {
     this.wakeAt = null
-    const input = this.observation(reason)
+    const input = this.observation(this.reconnecting ? '手动重连，接续实播内容' : reason)
+    if (this.reconnecting && this.onlinePlan) {
+      input.plan = this.onlinePlan.slice()
+      input.done = this.done.filter(step => input.plan.includes(step))
+      input.results = []
+    }
     const turn = {
       controller: new AbortController(), serial: this.serial, speaking: this.current,
+      retry: this.reconnecting, online: !!this.decide && (!this.failed || this.reconnecting),
       preparing, reason, eligible: input.chat_helper?.eligible || []
     }
     this.request = turn
     this.notBefore = this.time + 1000
     this.log('观察 · ' + reason + ' · ' + input.changes)
-    if (!this.decide || this.failed) {
+    if (!turn.online) {
       this.receive(turn, demoDecision(input, this.scene, this.audience))
       return
     }
     if (this.wallNow) this.wallBefore = this.wallNow() + 1000
+    this.metrics.requests++
     this.ask(turn, input)
   }
 
@@ -304,7 +372,9 @@ class AgentSimulation extends BaseSimulation {
     let decision
     try {
       decision = await this.decide(input, turn.controller.signal)
-    } catch {
+    } catch (error) {
+      turn.failure = typeof error?.code === 'string' ? error.code :
+        error?.name === 'TimeoutError' ? 'timeout' : 'network'
       decision = null
     }
     this.receive(turn, decision)
@@ -317,17 +387,29 @@ class AgentSimulation extends BaseSimulation {
       return
     }
     this.request = null
+    let beforeRetry
     if (!decision || !validText(decision.summary, 120) ||
         !Array.isArray(decision.calls) || !decision.calls.length || decision.calls.length > 6) {
       if (turn.preparing) {
+        this.metrics.errors++
         this.log('预备发言未返回有效内容 · 本段结束后重新观察')
         if (!this.current) this.schedule(650, '发言完成')
         return
       }
-      this.desk.cancel()
-      this.failed = true
-      this.log('模型不可用或返回格式异常 · 本场改用离线模拟')
+      this.useLocal(turn.failure || 'format')
+      if (turn.retry) {
+        this.schedule(500, '离线继续')
+        return
+      }
       decision = demoDecision(this.observation('切换离线'), this.scene, this.audience)
+    } else if (turn.retry) {
+      // A valid envelope is not enough: the runtime must also accept an action.
+      beforeRetry = { plan: this.plan, done: this.done }
+      if (this.onlinePlan) {
+        this.plan = this.onlinePlan.slice()
+        this.done = this.done.filter(step => this.plan.includes(step))
+      }
+      this.failed = this.reconnecting = false
     }
     this.observed = turn.serial
     this.summary = decision.summary
@@ -356,6 +438,20 @@ class AgentSimulation extends BaseSimulation {
       this.execute(proposal, receipt, used, context)
       this.results.push(receipt)
     }
+    if (beforeRetry) {
+      if (this.results.every(r => r.status === '已拒绝')) {
+        Object.assign(this, beforeRetry)
+        this.failed = true
+        this.useLocal('tools')
+        this.results.forEach(r => this.record(r))
+        this.schedule(500, '离线继续')
+        return
+      }
+      this.failureReason = ''
+      this.onlinePlan = null
+      this.metrics.recoveries++
+      this.log('已恢复模型 · 继续本场直播')
+    }
     // A combined question and wait starts its pause only after the question is heard.
     const waiting = this.results.find(r => r.name === 'yield_control' && r.status === '已安排')
     const line = this.prepared || this.current
@@ -383,9 +479,7 @@ class AgentSimulation extends BaseSimulation {
       // Never fall back to a new opening just because the model replayed old material.
       this.schedule(this.staleRounds <= 1 ? 1500 : 20000, '换一个话题')
     } else if (!context.repeated && !turn.preparing && !this.current && !this.results.some(r => r.status !== '已拒绝')) {
-      this.desk.cancel()
-      this.failed = true
-      this.log('没有有效调用 · 本场改用离线模拟')
+      if (!this.failed) this.useLocal('tools')
     }
     if (this.prepared && this.serial > turn.serial) this.cancel()
     if (turn.speaking && !querying && !this.prepared && !this.results.some(r => r.status === '已开始')) {
@@ -417,8 +511,8 @@ class AgentSimulation extends BaseSimulation {
       authors, reply_to: ids.slice(), reason }
     this.chat.push(post)
     this.helper.record(post)
+    this.recordReply(messages, '小助手已答')
     for (const message of messages) {
-      this.statuses.set(message.id, '小助手已答')
       const row = this.audience.get(message.author).rows.find(r => r.id === message.id)
       if (row) Object.assign(row, { reply: post.text, completed: true, via: 'chat_helper' })
     }
@@ -497,8 +591,9 @@ class AgentSimulation extends BaseSimulation {
         if (!Array.isArray(ids) || !ids.length || ids.length > 20 ||
             ids.some(id => reserved.has(id) || id > seen || this.current?.reply_to.includes(id) ||
               context.delegates.some(c => c.reply_to.includes(id))) ||
-            this.queue.filter(m => ids.includes(m.id)).length !== ids.length) return
+            this.queue.filter(m => !m.urgent && ids.includes(m.id)).length !== ids.length) return
         this.queue = this.queue.filter(m => !ids.includes(m.id))
+        this.metrics.dismissed += ids.length
         for (const id of ids) this.statuses.set(id, '已略过')
         result.detail = '无需单独回应 · ' + ids.length + ' 条'
         break
@@ -610,7 +705,7 @@ class AgentSimulation extends BaseSimulation {
   play(text, step, replies, receipt) {
     const authors = [...new Set(replies.map(m => m.author))]
     this.current = {
-      step: step || null, reply_to: replies.map(m => m.id), receipt, authors,
+      replies, step: step || null, reply_to: replies.map(m => m.id), receipt, authors,
       label: this.manual ? '人工发言' : step || (authors.length ? '回复 ' + authors.join('、') : '讲解'),
       question: replies[0]?.text || null, isReply: !!authors.length
     }
@@ -626,6 +721,8 @@ class AgentSimulation extends BaseSimulation {
       this.prepared = null
     }
     this.searches.clear()
+    if (this.request?.online && !this.request.saved) this.metrics.cancelled++
+    this.reconnecting = false
     this.request?.controller.abort()
     this.request = null
     this.wakeAt = null
@@ -658,7 +755,7 @@ class AgentSimulation extends BaseSimulation {
       }
       if (completed) {
         entry.reply_to = turn.reply_to.slice()
-        for (const id of turn.reply_to) this.statuses.set(id, this.manual ? '人工已答' : '主播已答')
+        this.recordReply(turn.replies, this.manual ? '人工已答' : '主播已答')
         if (this.manual) this.transferred = this.transferred.filter(m => !turn.reply_to.includes(m.id))
         if (!this.manual) {
           this.covered.push(entry.spoken)
@@ -721,6 +818,7 @@ class AgentSimulation extends BaseSimulation {
     this.transferred = this.transferred.filter(m => m !== message)
     const row = this.audience.get(message.author).rows.find(m => m.id === id)
     if (row) Object.assign(row, { via: 'manual', completed: true, reply: null })
+    this.metrics.handled++
     this.statuses.set(id, '人工已处理')
     this.log('人工已处理 · #' + id)
     return true
@@ -780,10 +878,16 @@ function chooseDemoAction(input, scene) {
   const focus = keyboard ? /静音|办公|比较|对比/ : /滤杯|比较|对比/
   const swap = keyboard ? /配列|数字区/ : /注水/
   const cards = Shelf.cards(input.topic)
-  const extra = cards.find(card => card.title === (keyboard ? '三种连接怎么选' : '如何比较两种水温'))
+  const demos = keyboard
+    ? [[/出差|便携/, '便携键盘试用清单'], [/游戏|磁轴/, '游戏键盘的触发行程']]
+    : [[/苦涩|太苦|过萃/, '苦涩时先改一个变量'], [/粉水比|用量/, '粉水比换算']]
+  const topic = demos.find(([pattern]) => pattern.test(goal))?.[1] ||
+    (keyboard ? '三种连接怎么选' : '如何比较两种水温')
+  const extra = cards.find(card => card.title === topic)
   const plan = [intro, ...(swap.test(goal) ? [next, basics] : [basics, next]), extra.title, wrap]
   if (focus.test(goal)) plan.splice(1, 0, compare)
-  if (done.length && !done.includes(intro)) plan.shift()
+  const opened = done.length > 0 || input.covered.length > 0
+  if (opened && !done.includes(intro)) plan.shift()
   function speak(text, step, reply_to = []) {
     // With deterministic scripts, match consecutive spoken prefixes after cuts.
     let remaining = text
@@ -806,7 +910,7 @@ function chooseDemoAction(input, scene) {
       ? '大家好，我是小麦！今天先做一次' + compare + '。大家平时最在意哪一点？'
       : scene.script[0]
     const calls = [arrange(plan)]
-    if (!done.length) calls.push(speak(opening, intro))
+    if (!opened) calls.push(speak(opening, intro))
     return action('围绕本场目标安排讲解，先听听大家的需求', ...calls)
   }
 

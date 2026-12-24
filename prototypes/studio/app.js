@@ -44,13 +44,22 @@ async function refreshBrain() {
   render()
 }
 
+const decisionCodes = { 401:'auth', 403:'auth', 422:'invalid', 429:'limited', 502:'format', 503:'network', 504:'timeout' }
+
 async function decide(input, signal) {
-  const response = await fetch('./api/decide', {
-    method: 'POST', headers, body: JSON.stringify(input),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(location.hostname === '127.0.0.1' ? 50000 : 30000)])
-  })
-  if (!response.ok) throw new Error('Decision unavailable')
-  return response.json()
+  let code
+  try {
+    const response = await fetch('./api/decide', {
+      method: 'POST', headers, body: JSON.stringify(input),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(location.hostname === '127.0.0.1' ? 50000 : 30000)])
+    })
+    if (response.ok) return await response.json()
+    code = decisionCodes[response.status] || 'network'
+  } catch (error) {
+    if (signal.aborted) throw error
+    code = error.name === 'TimeoutError' ? 'timeout' : error.name === 'SyntaxError' ? 'format' : 'network'
+  }
+  throw Object.assign(new Error('Decision unavailable'), { code })
 }
 
 const captions = { ready: '待开播', live: '试播中', paused: '已暂停', ended: '已结束' }
@@ -242,9 +251,10 @@ function hint() {
   if (sim.phase === 'ready') return brain.value === 'ai'
     ? '开播将持续调用 DeepSeek，请勿输入敏感信息'
     : '开始试播后即可发送弹幕'
-  if (sim.phase === 'ended') return '本场已结束，重新试播将清空记录'
+  if (sim.phase === 'ended') return sim instanceof AgentSimulation
+    ? '可在直播计划查看复盘，重新试播将清空记录'
+    : '本场已结束，重新试播将清空记录'
   if (sim.phase === 'paused') return '模拟时间已冻结，继续后可发送'
-  if (sim.failed) return '模型暂不可用，本场已切换为离线模拟 Agent'
   if (sim.manual) return '人工接管中 · 自动回复已暂停'
   if (sim.standby) return (sim.standbyReason || '主播正在等新问题') + ' · 发弹幕可继续'
   if (sim.prepared) return '下一段已备好，当前发言结束后播放'
@@ -327,8 +337,16 @@ function render() {
   goal.readOnly = live || paused
   byId('end').disabled = !(live || paused)
   brain.disabled = scene.disabled = auto.disabled = live || paused
-  if (sim.failed && brain.disabled) brain.value = 'agent'
-  byId('hint').classList.toggle('notice', sim.failed && live)
+  const offline = agent && brain.disabled && (sim.failed || sim.reconnecting)
+  byId('recovery').hidden = !offline
+  brain.classList.toggle('offline', !!offline)
+  if (offline) {
+    setText('modelStatus', sim.reconnecting
+      ? paused ? '重连已暂停' : current ? '本段结束后重连 DeepSeek' : '正在重连 DeepSeek…'
+      : (sim.failureReason || '模型暂不可用') + ' · 已切换至离线模拟')
+    byId('reconnect').disabled = !live || sim.manual || sim.reconnecting
+  }
+  byId('review').hidden = !agent || phase === 'ready'
   byId('resumeDecisions').hidden = !live || !sim.standby
   byId('sendButton').disabled = !live || !text.value.trim()
   const status = hint()
@@ -403,6 +421,48 @@ auto.onchange = () => { if (sim.phase === 'ready') reset() }
 document.querySelectorAll('.tabs button').forEach(button => {
   button.onclick = () => tab(button.id)
 })
+byId('reconnect').onclick = () => {
+  sim.reconnect()
+  render()
+}
+
+const reviewFields = {
+  total:'观众弹幕', answered:'已回复', pending:'待答', handled:'标记处理', dismissed:'已略过',
+  missRate:'漏答率', firstReplyMs:'平均首答', duplicates:'重复回复', helperPosts:'小助手发言',
+  requests:'主播模型请求', cancelled:'已取消', errors:'请求失败', recoveries:'重连成功', elapsedMs:'模拟时长'
+}
+
+function showReview() {
+  const result = sim.review()
+  const snapshot = {}
+  const list = byId('reviewStats')
+  list.replaceChildren()
+  for (const [key, label] of Object.entries(reviewFields)) {
+    const value = Number.isFinite(result[key]) ? result[key] : null
+    snapshot[key] = value
+    let display = value ?? '—'
+    if (value !== null && key === 'missRate') display = value.toFixed(1) + '%'
+    if (value !== null && key === 'firstReplyMs') display = (value / 1000).toFixed(1) + ' 秒'
+    if (key === 'elapsedMs') {
+      setText('reviewTime', label + ' ' + clock(value))
+      continue
+    }
+    const item = document.createElement('div')
+    item.append(element('dt', '', label), element('dd', '', display))
+    list.append(item)
+  }
+  byId('downloadReview').onclick = () => {
+    const file = new Blob([JSON.stringify(snapshot, null, 2)], { type:'application/json' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(file)
+    link.download = 'openlive-review.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+  byId('refreshReview').hidden = sim.phase === 'ended'
+  if (!byId('reviewDialog').open) byId('reviewDialog').showModal()
+}
+byId('review').onclick = byId('refreshReview').onclick = showReview
 byId('help').onclick = () => byId('guide').showModal()
 start.onclick = () => {
   if (sim.phase === 'ready' || sim.phase === 'ended') {
