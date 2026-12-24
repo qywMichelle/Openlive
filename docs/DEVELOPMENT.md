@@ -17,15 +17,18 @@ Reviewer 独立核查，集成负责人在 Owner 确认后合并。小改动可�
 
 ## 本地 Worktree
 
+从主工作区根目录执行。临时工作区集中在本仓库忽略的 `.worktrees/`，每个目录都包含完整检出。
+使用 `git worktree list` 查分支和实际位置。已有工作区若需归拢，先检查未提交内容和服务引用，
+使用 `git worktree move` 移动并重新核对。移动后留意虚拟环境中的绝对路径。
 以下示例假设本地 main 已包含 002。两个任务共享对象库和分支引用，文件和虚拟环境独立。
 
 ```sh
 base=$(git rev-parse main)
-git worktree add -b feat/003-runtime ../openlive-003 "$base"
-git worktree add -b feat/004-agent ../openlive-004 "$base"
+git worktree add -b feat/003-runtime .worktrees/003 "$base"
+git worktree add -b feat/004-agent .worktrees/004 "$base"
 git worktree list
-(cd ../openlive-003 && make setup && make check)
-(cd ../openlive-004 && make setup && make check)
+(cd .worktrees/003 && make setup && make check)
+(cd .worktrees/004 && make setup && make check)
 ```
 
 在各自目录启动 Codex，附上填好的 [任务单](templates/task.md)。不要在两个工作区检出同一分支。
@@ -65,8 +68,8 @@ git worktree list
    ```sh
    candidate=$(git rev-parse feat/003-runtime)
    git diff "$base...$candidate"
-   git worktree add --detach ../openlive-review "$candidate"
-   (cd ../openlive-review && make setup && make check)
+   git worktree add --detach .worktrees/review "$candidate"
+   (cd .worktrees/review && make setup && make check)
    ```
 
 2. 在干净的临时集成分支按依赖顺序合并通过审查的提交。每次合入后执行 `make check`，
@@ -85,6 +88,6 @@ git worktree list
 4. 共享历史用修复分支执行 `git revert <commit>` 回滚普通提交。对合并提交先检查父节点，
    确认第一父节点为目标主线后使用 `git revert -m 1 <merge-sha>`，重跑检查并走审查流程。
    不强推改写共享历史。
-5. 验收后检查各目录无未保存工作，再从主工作区执行 `git worktree remove ../openlive-review`
-   和 `git worktree remove ../openlive-003`。其他任务各自清理，已合并分支可用
+5. 验收后检查各目录无未保存工作，再从主工作区执行 `git worktree remove .worktrees/review`
+   和 `git worktree remove .worktrees/003`。其他任务各自清理，已合并分支可用
    `git branch -d feat/003-runtime` 删除。
