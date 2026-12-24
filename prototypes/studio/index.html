@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>模拟直播间 · OpenLive Studio</title>
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="logo" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#6b4af6" stroke="none"/><path d="M7 16v3m5-8v12m5-16v20m5-14v9m5-7v4" stroke="white" stroke-width="3.1"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1z" stroke="none" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5"/></symbol>
+  <symbol id="cut" viewBox="0 0 24 24"><path d="M5 4v16l12-8zM20 4v16"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="4" y="4" height="16" width="16" rx="3"/></symbol>
+  <symbol id="speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6M5 13h1m12 0h1m-7-8v1"/><circle cx="12" cy="14" r="1"/></symbol>
+  <symbol id="message" viewBox="0 0 24 24"><path d="M3 7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H9l-5 3v-4q-1-1-1-3zM8 9h8m-8 5h4"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M21 3 2 10l8 4 4 8zM10 14 21 3"/></symbol>
+  <symbol id="timeline" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="wave" viewBox="0 0 24 24"><path d="M3 11v3m5-7v10m4-14v18m4-14v10m5-7v4" stroke-width="2.5"/></symbol>
+</svg>
+<header><div class="wrap bar">
+  <div class="brand"><svg><use href="#logo"/></svg>OpenLive <span>Studio</span></div>
+  <label class="local"><i></i><select id="brain" aria-label="主播模式">
+    <option value="agent" selected>模拟 Agent · 离线</option>
+    <option value="ai" disabled>DeepSeek · 未连接</option>
+    <option value="mock">固定讲稿</option>
+  </select></label>
+  <button id="help"><svg><use href="#book"/></svg>使用指南</button>
+</div></header>
+<main class="wrap">
+  <div class="heading">
+    <h1>模拟直播间 <small>v0.5</small></h1>
+    <label class="selector"><svg><use href="#layers"/></svg>
+      <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
+    </label>
+    <label class="switch"><input type="checkbox" id="auto" checked>自动弹幕</label>
+  </div>
+  <label class="goal" id="goalRow">
+    <svg><use href="#book"/></svg><b>本场目标</b>
+    <input id="goal" maxlength="160" autocomplete="off" placeholder="输入本场目标，留空使用场景默认目标">
+  </label>
+  <div id="researchOptions" hidden>
+    <label class="switch"><input id="smart" type="checkbox" autocomplete="off">智能筛选</label>
+    <span>额外调用 DeepSeek 分析新弹幕，可能产生费用</span>
+    <label class="switch"><input id="web" type="checkbox" autocomplete="off">联网查百科</label>
+    <span>仅用预设关键词查询中文维基百科</span>
+  </div>
+  <div class="layout">
+    <section class="card studio" aria-label="模拟主播">
+      <div id="stage">
+        <img class="room" alt="戴耳机的小麦，坐在夜色中的直播台前" src="room.svg">
+        <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
+          <button aria-label="放大画面" id="zoom" title="放大画面"><svg><use href="#expand"/></svg></button>
+        </div>
+        <div id="subtitle"><svg><use href="#wave"/></svg><span></span></div>
+      </div>
+      <div class="controls">
+        <button class="primary" id="start"><svg><use href="#play"/></svg><span>开始试播</span></button>
+        <button id="interrupt"><svg><use href="#cut"/></svg>打断</button>
+        <button id="takeover">人工接管</button>
+        <button id="end"><svg><use href="#stop"/></svg>结束</button>
+        <label class="selector"><svg><use href="#speed"/></svg>
+          <select id="rate" aria-label="模拟倍速">
+            <option value="1">1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option><option value="4">4.0×</option>
+          </select><svg><use href="#down"/></svg>
+        </label>
+      </div>
+      <form id="manual" hidden>
+        <p id="request" role="alert"></p>
+        <div class="row" id="replyTarget" hidden>
+          <span id="replyLabel"></span>
+          <button type="button" id="cancelReply">取消关联</button>
+        </div>
+        <div class="row">
+          <input id="manualText" autocomplete="off" aria-label="人工发言内容" placeholder="输入要播出的字幕…" maxlength="180">
+          <button id="say" class="primary" type="submit">人工发言</button>
+        </div>
+      </form>
+    </section>
+    <section class="card chat" aria-label="直播互动">
+      <div class="tabs">
+        <button id="messages" aria-pressed="true"><svg><use href="#message"/></svg>实时弹幕<span id="count"></span></button>
+        <button id="logs" aria-pressed="false">事件记录</button>
+        <button id="tools" aria-pressed="false">工具调用</button>
+        <button id="research" aria-pressed="false">资料</button>
+      </div>
+      <div id="roomStats" hidden>
+        <span id="recentChat"></span><span id="quiet"></span>
+      </div>
+      <div class="row" id="helperRow" hidden>
+        <label class="switch" title="开播前可切换。合并重复问题，补答等待至少 10 秒的提问。">
+          <input id="chatHelper" type="checkbox" checked>弹幕小助手
+        </label>
+        <span id="helperStatus"></span>
+      </div>
+      <div role="alert" id="urgent" hidden>
+        <span id="urgentText"></span>
+        <button id="locateUrgent" type="button">查看弹幕</button>
+      </div>
+      <div id="feed" tabindex="0" role="log" aria-label="互动记录"></div>
+      <section id="resources" aria-label="试播资料" hidden>
+        <details id="catalog">
+          <summary>模拟商品库 <span id="productCount"></span></summary>
+          <div id="products"></div>
+        </details>
+        <h3>检索记录</h3>
+        <p id="researchStatus" role="status"></p>
+        <div id="researchList"></div>
+      </section>
+      <form id="compose">
+        <div id="quick"></div>
+        <div class="input">
+          <input id="text" placeholder="输入模拟弹幕…" maxlength="120" aria-label="弹幕内容" autocomplete="off">
+          <div class="row">
+            <label class="selector"><span id="face"></span><select id="author" aria-label="选择观众"></select><svg><use href="#down"/></svg></label>
+            <button id="sendButton" class="primary" type="submit" aria-label="发送弹幕"><svg><use href="#send"/></svg>发送</button>
+          </div>
+        </div>
+        <div id="hint" role="status"></div>
+        <button type="button" id="resumeDecisions" hidden>唤醒主播</button>
+      </form>
+    </section>
+    <section class="card flow">
+      <div class="row"><h2><svg><use href="#timeline"/></svg>直播计划</h2><span id="progress"></span></div>
+      <ol id="steps"></ol>
+      <div id="insights">
+        <div><b>最近决策</b><span id="summary"></span></div>
+        <div><b>场次记忆</b><span id="memory" tabindex="0"></span></div>
+        <section id="viewerPanel" aria-label="本场观众记忆">
+          <div class="row">
+            <b>观众记忆</b>
+            <label class="selector">
+              <select id="viewer" aria-label="切换模拟观众及其记忆"></select><svg><use href="#down"/></svg>
+            </label>
+            <small id="viewerCount"></small>
+          </div>
+          <div><b>上条弹幕</b><span id="viewerLast"></span></div>
+          <div><b>记住了什么</b><span id="viewerMemory" tabindex="0"></span></div>
+        </section>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="guide">
+  <form method="dialog"><div class="row"><h2>试播指南</h2><button aria-label="关闭">×</button></div>
+  <p>试播只显示字幕，没有声音，不会推流。刷新会清空记录。开播前可在右上角切换模式。</p>
+  <p>模拟 Agent 使用离线规则演示计划调整和记忆，支持键盘和咖啡两个场景。固定讲稿会按顺序讲解并用关键词回复。</p>
+  <p>选择 DeepSeek 后，开播会持续调用模型。目标、弹幕、计划、场次与观众记忆、发言和工具结果等信息会送往开发机和模型服务。使用 Cowork 版时，Cowork 会中转这些信息。请勿输入敏感信息。模型不可用时，本场切回模拟 Agent。</p>
+  <h3>查看直播资料</h3>
+  <p>打开「资料」可查看本场模拟商品与检索记录。助理会根据弹幕提前查找本地资料，主播也能主动查询。弹幕编号对应「实时弹幕」中的 # 标记。</p>
+  <p>支持在线助理的服务会在选择 DeepSeek 后显示两个可选开关。「智能筛选」会将新弹幕交给 DeepSeek 额外分析，可能产生费用。「联网查百科」仅用预设公开关键词查询中文维基百科，不发弹幕原文或观众身份。百科内容仅供参考。</p>
+  <h3>弹幕小助手</h3>
+  <p>开播前可以关闭小助手。试着用小林和阿远各发一次「云雀多少钱？」。小助手会在实时弹幕里用文字合并回复，标出昵称和弹幕编号，不打断主播。</p>
+  <p>有资料支持的常见问题等满 10 秒也会尝试补答。主播正在回答或已经备好的问题会留给主播。人工接管时小助手暂停。DeepSeek 可在同一轮决策里安排补答，不另发模型请求。</p>
+  <h3>试一次互动</h3>
+  <p>选好场景，填写本场目标，点击「开始试播」。在键盘场景中发送「稍后对比两款静音键盘？」。看一看小麦怎样调整计划，点「工具调用」查看执行结果。商品资料为模拟数据。</p>
+  <p>可在开播前关闭自动弹幕。开启后会显示候场预览，并在试播期间定时提问。</p>
+  <p>关闭自动弹幕，观察小麦如何主动讲解和等待回应。准备下一段时，当前字幕照常播放。打断会取消待播内容。</p>
+  <h3>试试观众记忆</h3>
+  <p>用小林发送「我预算 300 元」，再切换到阿远发送「我预算 800 元」。在直播计划下查看两人的本场记忆。切换这里的观众也会切换发弹幕的身份。候场预览不计入互动。</p>
+  <h3>试一次接管</h3>
+  <p>「暂停」冻结模拟时间。「打断」终止当前一轮。选择 Agent 模式时，点击「人工接管」可以自己发言，再按「交还主播」让小麦继续。事件记录会保留实际播出的内容。</p>
+  <p>人工接管时，在实时弹幕点「回复此条」关联问题，字幕播完才算已答。中途打断可重新选择。无需口播时点「标记已处理」。未关联问题的人工发言不会清除待答弹幕。</p>
+  <p>结束后可查看本场记录。重新开播、切换模式或场景会清空记录。</p>
+  <button class="primary">知道了</button></form>
+</dialog>
+<script src="simulation.js"></script>
+<script src="library.js"></script>
+<script src="desk.js"></script>
+<script src="helper.js"></script>
+<script src="agent.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

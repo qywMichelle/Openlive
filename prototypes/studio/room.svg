@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" fill="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1">
+  <stop stop-color="#241e65"/><stop offset=".32" stop-color="#6454bf"/><stop offset=".63" stop-color="#e88cce"/><stop offset=".82" stop-color="#ffbc99"/>
+ </linearGradient>
+ <radialGradient id="halo"><stop stop-color="#ffe2ff" stop-opacity=".75"/><stop offset="1" stop-color="#efa9ff" stop-opacity="0"/></radialGradient>
+ <linearGradient id="shell" x1=".2" y1="0" x2=".69" y2="1">
+  <stop stop-color="#fffefd"/><stop offset=".3" stop-color="#f7f7ff"/><stop offset=".69" stop-color="#b5b9f2"/><stop offset=".92" stop-color="#807bc8"/><stop offset="1" stop-color="#bb98fd"/>
+ </linearGradient>
+ <linearGradient id="plastic" x2=".8" y2=".8">
+  <stop stop-color="#e0c7ff"/><stop offset=".34" stop-color="#a48bff"/><stop offset=".8" stop-color="#644ace"/><stop offset="1" stop-color="#493296"/>
+ </linearGradient>
+ <linearGradient id="screen" x2=".6" y2=".9">
+  <stop stop-color="#473a92"/><stop offset=".6" stop-color="#171934"/><stop offset="1" stop-color="#292657"/>
+ </linearGradient>
+ <linearGradient id="planet" x2=".45" y2="1"><stop stop-color="#fff5d3"/><stop offset=".5" stop-color="#ffb0bf"/><stop offset="1" stop-color="#b979da"/></linearGradient>
+ <pattern id="light" width="30" height="46" patternUnits="userSpaceOnUse">
+  <path fill="#ffc3d5" d="M3 0h5v10H3zM15 29h5v8h-5z"/><path fill="#b29fff" d="M15 0h5v10h-5zM3 15h5v8H3z"/>
+ </pattern>
+ <pattern id="mesh" width="6" height="5" patternUnits="userSpaceOnUse">
+  <circle cx="2" cy="2" r="1.6" fill="#0f1030"/>
+ </pattern>
+ <pattern id="stars" width="243" height="168" patternUnits="userSpaceOnUse">
+  <path fill="#fff" d="M160 45l2 8 7 2-7 2-2 8-2-8-7-2 7-2zm-86 70 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+  <path d="M43 37h2m149-24h1m3 126h2M8 73h1m102-48h1m9 120h2M82 73h2m131 24h2" stroke="#ffdee5" stroke-width="2.6" stroke-linecap="round"/>
+ </pattern>
+ <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+ <path id="city" d="M0 470V220h85v119h27v-47h51v54h17v-70h21v-17h21v17h15v96h40v-60h50v66h60v-27h90v19h124v-52h95v38h36V252h26v-22h7v22h23v103h35v-68h45v59h21V210h111v260z"/>
+ <g id="ear">
+  <rect x="304" y="210" width="76" height="137" rx="34" fill="#24204c" stroke="#19173e" stroke-width="7"/>
+  <rect x="292" y="216" width="56" height="123" rx="26" fill="url(#plastic)" stroke="#c5bdff" stroke-width="4"/>
+  <rect x="299" y="229" width="32" height="96" rx="16" fill="#5142a4"/>
+  <path d="M309 258v37m9-26v15" stroke="#aaf8ff" stroke-width="5" stroke-linecap="round"/>
+ </g>
+ <g id="spark"><path d="M0-20Q2-2 15 0Q2 2 0 20Q-2 2-15 0Q-2-2 0-20" fill="#ffefbb"/></g>
+ <g id="eyes" stroke="#73fffa" stroke-width="24" stroke-linecap="round"><path d="M432 255v29m135-29v29"/></g>
+ <style>
+ @media(prefers-reduced-motion:no-preference){
+ .blink{transform-origin:500px 269px;animation:blink 5s infinite}
+ @keyframes blink{0%,91%,96%,100%{transform:scaleY(1)}94%{transform:scaleY(.08)}}
+ .float{animation:lift 4s ease-in-out infinite}
+ @keyframes lift{50%{transform:translateY(-5px)}}
+ }
+ </style>
+</defs>
+<path fill="url(#sky)" d="M0 0h1000v560H0z"/>
+<path fill="url(#stars)" opacity=".8" d="M0 0h1000v277H0z"/>
+<path d="M61 203l180-28-50 13 130-10-43 9zm596-37 154-6-69 10 190 9-152 6-38-8zm-640 55 166 3-137 7zm218 38 108-19-41 14 59-3z" fill="#ffcce0" opacity=".35"/>
+<path d="M260 92l125-57-117 60zm401 1 83-34-81 38z" fill="#fff" opacity=".6"/>
+<g transform="translate(810 128) rotate(-23)" class="orbit">
+ <circle r="134" fill="url(#halo)"/><ellipse rx="99" ry="16" stroke="#ffdee4" stroke-width="5"/>
+ <circle r="52" fill="url(#planet)"/>
+ <path d="M-51 3q25 4 74-14l28-10M-46 24q59-8 97-28" stroke="#ffddc9" stroke-width="6" opacity=".5"/>
+ <path d="M-99 0a99 16 0 0 0 198 0" stroke="#fff2e8" stroke-width="5"/>
+</g>
+<path d="M0 377V258h94v49h62v-69h37v93h34v-29h29v-34h38v66h384v-70h23v68h29v-16h81v-89h28v62h97V163h64v266H0z" fill="#8361bc"/>
+<use href="#city" fill="#4c4499"/><use href="#city" fill="url(#light)" opacity=".67"/>
+<path d="M0 470V308h68v50h61v45h95v-85h46v70h420v-12h76v-34h36v23h73v-71h62v176" fill="#302e72"/>
+<path d="M0 422h1000v63H0zM84 0h23v431H84zm801 0h25v432h-25z" fill="#201e4e"/>
+<path d="M107 0v420m779-420v420M0 421h1000" stroke="#ad77cb" stroke-width="5"/>
+<path d="M0 0v560h70V0zm932 0v480h68V0z" fill="#242052"/>
+<path d="M16 0v442m25-442v424M948 0v427m25-427v450" stroke="#3d3376" stroke-width="11"/>
+<!-- Wall light and plants -->
+<g transform="translate(166 133) rotate(-7)">
+ <rect x="-66" y="-36" width="132" height="72" rx="17" fill="#362a72" stroke="#e990ef" stroke-width="4"/>
+ <g stroke="#ffa9ed" stroke-width="8" stroke-linecap="round">
+  <path id="wave" d="M-45 0h5m13-8V8m13-24v32M0-23v46M14-12v24M28-6V6M40 0h5"/>
+  <use href="#wave" filter="url(#blur)"/>
+ </g>
+</g>
+<path fill="#171941" d="M83 433Q18 342-18 361q3 37 79 58Q-29 308 9 267q56 25 65 114Q48 258 90 247q19 33-2 121 37-93 72-86-4 52-65 110 72-61 95-37-11 31-95 64z"/>
+<path d="M88 412q8-57 47-99m-52 99Q59 324 25 300m47 110q-26-32-64-39" stroke="#6656a1" stroke-width="4"/>
+<path d="M30 406h107l-10 76H42z" fill="#54418b"/><rect x="25" y="399" width="116" height="17" rx="6" fill="#9072c2"/>
+<use href="#spark" transform="translate(262 203) scale(1.15)"/><use href="#spark" transform="translate(713 210) scale(.65)"/>
+<use href="#spark" transform="translate(694 235) scale(.36)"/><use href="#spark" transform="translate(228 232) scale(.4)"/>
+<!-- Presenter -->
+<path d="M332 501q-13-155 69-155h198q78 0 69 155" fill="#201d4e" stroke="#7051b6" stroke-width="10"/>
+<rect x="373" y="368" width="254" height="185" rx="84" fill="url(#shell)"/>
+<path d="M407 399q92 66 186 0l-27-46H434z" fill="#827ccc"/>
+<path d="M419 380q74 59 162 0" stroke="#534390" stroke-width="26"/>
+<g class="float">
+ <path d="M318 273V217C318 9 682 9 682 217v56" stroke="#211e57" stroke-width="38"/>
+ <path d="M318 253V214C318 0 682 0 682 214v39" stroke="url(#plastic)" stroke-width="25"/>
+ <path d="M318 221C312 0 688 0 682 221" stroke="#ffccea" stroke-width="5"/>
+ <rect x="323" y="102" width="354" height="292" rx="137" fill="url(#shell)" stroke="#c0aff6" stroke-width="5"/>
+ <path d="M362 179q35-64 125-61" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+ <use href="#ear"/><use href="#ear" transform="translate(1000) scale(-1 1)"/>
+ <rect x="348" y="171" width="304" height="194" rx="90" fill="#716bb8" stroke="#efedff" stroke-width="6"/>
+ <rect x="355" y="181" width="290" height="175" rx="83" fill="url(#screen)" stroke="#171739" stroke-width="6"/>
+ <path d="M372 239q15-47 73-47h100q-105 8-162 59-17 9-11-12" fill="#b4c5ff" opacity=".18"/>
+ <g class="blink"><use href="#eyes" filter="url(#blur)" opacity=".7"/><use href="#eyes"/></g>
+ <path d="M484 289q16 22 32 0" stroke="#88ffff" stroke-width="8" stroke-linecap="round"/>
+ <path d="M399 304h19m164 0h19" stroke="#ff92c3" stroke-width="10" stroke-linecap="round"/>
+</g>
+<!-- Desk and studio boom -->
+<path fill="#27204e" d="M0 475h1000v85H0z"/>
+<path stroke="#ad72bf" stroke-width="6" d="M0 476h1000"/>
+<ellipse cx="500" cy="493" rx="328" ry="24" fill="#111334"/>
+<rect x="365" y="448" width="84" height="44" rx="22" fill="url(#shell)"/>
+<rect x="541" y="448" width="84" height="44" rx="22" fill="url(#shell)"/>
+<g transform="rotate(-5 210 432)">
+ <rect x="186" y="397" width="38" height="56" rx="18" stroke="#c1acff" stroke-width="12"/>
+ <rect x="124" y="386" width="78" height="90" rx="16" fill="url(#plastic)"/>
+ <use href="#spark" transform="translate(163 429)"/>
+</g>
+<path d="M978 508L887 326 734 413" stroke="#181935" stroke-width="30" stroke-linejoin="round"/>
+<path d="M975 490L887 322 734 407" stroke="#585196" stroke-width="6" stroke-linejoin="round"/>
+<circle cx="887" cy="325" r="25" fill="#242148" stroke="#17133a" stroke-width="6"/>
+<circle cx="887" cy="325" r="10" fill="#756ac0"/>
+<g transform="translate(697 396) rotate(-32)">
+ <rect x="-49" y="-97" width="98" height="173" rx="46" fill="#312d61" stroke="#171539" stroke-width="7"/>
+ <rect x="-47" y="-96" width="94" height="97" rx="43" fill="#635b98"/>
+ <rect x="-47" y="-96" width="94" height="97" rx="43" fill="url(#mesh)"/>
+ <path d="M-45-19h90" stroke="#201f45" stroke-width="14"/>
+ <path d="M-41-16h82" stroke="#ca87fa" stroke-width="5"/>
+ <path d="M-38 0h76v47h-76z" fill="#28244e"/>
+ <circle cy="24" r="7" fill="#93fff3"/>
+ <path d="M-59 0v26a59 59 0 0 0 118 0V0" stroke="#100f2d" stroke-width="13" stroke-linecap="round"/>
+</g>
+</svg>

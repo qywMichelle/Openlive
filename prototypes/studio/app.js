@@ -1,0 +1,485 @@
+const byId = id => document.getElementById(id)
+const scene = byId('scene'), auto = byId('auto'), feed = byId('feed')
+const text = byId('text'), author = byId('author'), stage = byId('stage')
+const start = byId('start'), subtitle = byId('subtitle')
+const viewer = byId('viewer')
+const brain = byId('brain')
+const headers = { 'Content-Type': 'application/json', 'X-OpenLive': 'studio' }
+const goal = byId('goal'), manualText = byId('manualText')
+const onlineOption = brain.querySelector('[value=ai]')
+
+const smart = byId('smart'), web = byId('web')
+const chatHelper = byId('chatHelper')
+let researchAvailable = false
+
+function assistant() {
+  if (!researchAvailable || brain.value !== 'ai' || (!smart.checked && !web.checked)) return null
+  const options = { smart: smart.checked, web: web.checked }
+  return async (payload, signal) => {
+    const response = await fetch('./api/research', {
+      method: 'POST', headers, body: JSON.stringify({ ...payload, ...options }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(27000)])
+    })
+    if (!response.ok) throw new Error('Research unavailable')
+    return response.json()
+  }
+}
+
+async function refreshBrain() {
+  if (location.protocol === 'file:' || brain.disabled) return
+  let online = false, research = false
+  try {
+    const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
+    if (res.ok) {
+      const info = await res.json()
+      online = info.online === true && info.agent === true
+      research = online && info.research === true
+    }
+  } catch { /* The local simulator remains available. */ }
+  if (brain.disabled) return
+  researchAvailable = research
+  onlineOption.disabled = !online
+  onlineOption.textContent = online ? 'DeepSeek Agent' : 'DeepSeek · 未连接'
+  if (!online && brain.value === 'ai') brain.value = 'agent'
+  render()
+}
+
+async function decide(input, signal) {
+  const response = await fetch('./api/decide', {
+    method: 'POST', headers, body: JSON.stringify(input),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(location.hostname === '127.0.0.1' ? 50000 : 30000)])
+  })
+  if (!response.ok) throw new Error('Decision unavailable')
+  return response.json()
+}
+
+const captions = { ready: '待开播', live: '试播中', paused: '已暂停', ended: '已结束' }
+const avatars = [['🍊', '#fff1dc'], ['🐳', '#dff2ff'], ['🌱', '#e2f7ed'], ['🐱', '#f0e9ff'], ['🌙', '#e4e8ff']]
+let sim, panel = 'messages', rendered = 0, planKey
+let last = performance.now()
+let replyTarget = null
+const messageRows = new Map()
+let rowKey
+
+function element(tag, className, content) {
+  const el = document.createElement(tag)
+  el.className = className
+  el.textContent = content
+  return el
+}
+
+function clock(ms) {
+  return [3600, 60, 1].map((n, i) => String(Math.floor(ms / (1000*n)) % (i ? 60 : 100)).padStart(2, '0')).join(':')
+}
+
+function avatar(name) {
+  const [icon, color] = avatars[viewers.indexOf(name)]
+  const el = element('span', 'avatar', icon)
+  el.style.background = color
+  return el
+}
+
+function post(message) {
+  if (message.role === 'helper') {
+    const item = element('article', 'post helperPost')
+    const body = element('section', '')
+    const meta = element('div', 'row')
+    meta.append(element('strong', '', message.author), element('small', '', clock(message.time)))
+    const tags = message.authors.map(author => '@' + author).join(' ')
+    const ref = message.reason + ' · 回复 #' + message.reply_to.join('、#')
+    const line = element('p', '', ' ' + message.text)
+    line.prepend(element('b', '', tags))
+    body.append(meta, line, element('small', '', ref))
+    item.append(element('span', 'avatar', '✦'), body)
+    return item
+  }
+  const item = element('div', 'post')
+  const body = element('section', '')
+  const meta = element('div', 'row')
+  meta.append(element('strong', '', message.author + (message.id ? ' · #' + message.id : '')),
+    element('small', '', message.time == null ? '候场' : clock(message.time)))
+  body.append(meta, element('p', '', message.text))
+  if (message.id) {
+    item.dataset.id = message.id
+    const status = element('small', 'messageStatus', '')
+    const actions = element('div', 'messageActions', '')
+    const reply = element('button', 'replyTo', '回复此条')
+    const handled = element('button', 'markHandled', '标记已处理')
+    reply.type = handled.type = 'button'
+    reply.onclick = () => {
+      replyTarget = message
+      render()
+      manualText.focus()
+    }
+    handled.onclick = () => {
+      if (!sim.markHandled(message.id)) return
+      if (replyTarget === message) clearReply()
+      render()
+    }
+    actions.append(reply, handled)
+    body.append(status, actions)
+    messageRows.set(message.id, { item, status, actions, reply, handled })
+  }
+  item.append(avatar(message.author), body)
+  return item
+}
+
+function clearReply() {
+  replyTarget = null
+  manualText.value = ''
+}
+
+function renderMessageRows() {
+  if (panel !== 'messages' || !(sim instanceof AgentSimulation)) return
+  const key = [sim.phase, sim.manual, sim.serial, sim.batch, sim.current?.start,
+    sim.queue.length, sim.transferred.length, replyTarget?.id].join('|')
+  if (key === rowKey) return
+  rowKey = key
+  const pending = new Set([...sim.queue, ...sim.transferred].map(m => m.id))
+  for (const [id, row] of messageRows) {
+    const label = sim.messageStatus(id)
+    if (row.status.textContent !== label) row.status.textContent = label
+    row.actions.hidden = !sim.manual || !pending.has(id)
+    row.handled.disabled = sim.phase !== 'live' || !!sim.current
+    row.reply.disabled = row.handled.disabled || replyTarget?.id === id
+    row.item.classList.toggle('selected', replyTarget?.id === id)
+  }
+}
+
+function renderUrgent(active) {
+  const urgent = active ? sim.urgentMessages() : []
+  byId('urgent').hidden = !urgent.length
+  if (!urgent.length) return
+  const { id, author, text } = urgent[0]
+  setText('urgentText', '需关注 ' + urgent.length + ' 条 · #' + id + ' ' + author + ' ' + text)
+  byId('locateUrgent').dataset.id = id
+}
+
+function setText(id, value) {
+  const node = byId(id)
+  if (node.textContent !== value) node.textContent = value
+}
+
+function researchRecord({ query, ids, source, hits }) {
+  const row = element('article', 'record')
+  const ref = ids.length ? '弹幕 ' + ids.map(id => '#' + id).join('、') : '主播查询'
+  row.append(element('small', '', source + ' · ' + ref), element('strong', '', query))
+  for (const hit of hits) {
+    const title = element('b', '', hit.product ? hit.product + ' · ' + hit.title : hit.title)
+    if (typeof hit.url === 'string' && (
+        hit.url.startsWith('https://zh.wikipedia.org/wiki/') ||
+        hit.url === 'https://www.keychron.com/blogs/news/keyboard-size-layout-buying-guide' ||
+        hit.url === 'https://bluebottlecoffee.com/brew-guides/pour-over')) {
+      const link = element('a', '', '查看原文 ↗')
+      link.href = hit.url
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      title.append(link)
+    }
+    row.append(title, element('p', '', hit.text))
+  }
+  if (!hits.length) row.append(element('p', '', '没有找到相关资料'))
+  return row
+}
+
+let researchKey
+function renderResources() {
+  setText('researchStatus', sim.researchStatus || '收到相关问题时，助理会提前检索资料。')
+  const key = JSON.stringify(sim.research)
+  if (key !== researchKey) {
+    byId('researchList').replaceChildren(...sim.research.slice().reverse().map(researchRecord))
+    researchKey = key
+  }
+}
+
+function renderFeed() {
+  if (panel === 'research') return renderResources()
+  const tools = panel === 'tools'
+  const list = tools ? sim.tools : panel === 'logs' ? sim.events : sim.chat
+  if (rendered === list.length) return renderMessageRows()
+  const atEnd = rendered < 0 || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 50
+  if (rendered <= 0) {
+    feed.replaceChildren()
+    messageRows.clear()
+    rowKey = null
+  }
+  if (!list.length) {
+    const empty = { messages:'还没有弹幕，等你来发第一条', logs:'还没有试播事件', tools:'还没有工具调用' }
+    feed.append(element('p', 'empty', empty[panel]))
+  } else {
+    for (const item of list.slice(Math.max(0, rendered))) {
+      if (panel === 'messages') feed.append(post(item))
+      else {
+        const row = element('div', 'record', tools ? item.detail : item.text)
+        const meta = element('small', '', clock(item.time))
+        if (tools) meta.append(element('code', '', item.name), element('b', '', item.status))
+        row.prepend(meta)
+        feed.append(row)
+      }
+    }
+    renderMessageRows()
+    if (atEnd) feed.scrollTop = feed.scrollHeight
+  }
+  rendered = list.length
+}
+
+function tab(id) {
+  panel = id
+  feed.hidden = panel === 'research'
+  byId('resources').hidden = !feed.hidden
+  for (const button of document.querySelectorAll('.tabs button')) {
+    button.setAttribute('aria-pressed', String(button.id === id))
+  }
+  rendered = -1
+  renderFeed()
+}
+
+function waiting() {
+  return sim.wakeAt > sim.time && sim.wakeReason === '等待结束'
+}
+
+function hint() {
+  if (sim.phase === 'ready') return brain.value === 'ai'
+    ? '开播将持续调用 DeepSeek，请勿输入敏感信息'
+    : '开始试播后即可发送弹幕'
+  if (sim.phase === 'ended') return '本场已结束，重新试播将清空记录'
+  if (sim.phase === 'paused') return '模拟时间已冻结，继续后可发送'
+  if (sim.failed) return '模型暂不可用，本场已切换为离线模拟 Agent'
+  if (sim.manual) return '人工接管中 · 自动回复已暂停'
+  if (sim.standby) return (sim.standbyReason || '主播正在等新问题') + ' · 发弹幕可继续'
+  if (sim.prepared) return '下一段已备好，当前发言结束后播放'
+  if (sim.preparing) return sim.current ? '正在讲解，同时准备下一段…' : '正在准备下一段…'
+  if (sim.thinking) return '正在等待模型返回…'
+  if (waiting() && !sim.current) return '小麦主动留出互动时间，可以发送弹幕'
+  if (sim.queue.length) return '待处理弹幕 · ' + sim.queue.length + ' 条'
+  return '按 Enter 发送弹幕'
+}
+
+function renderAudience() {
+  const room = sim.roomState()
+  setText('recentChat', '近 30 秒 · ' + room.participants + ' 人发言 · ' + room.recent + ' 条')
+  const quiet = Math.floor(room.quiet_seconds)
+  const profiles = sim.viewerProfiles()
+  setText('quiet', !profiles.length ? '暂无弹幕' : quiet ? '已安静 ' + quiet + ' 秒' : '刚刚发言')
+  const profile = profiles.find(p => p.author === viewer.value)
+  setText('viewerCount', '本场 ' + (profile?.count || 0) + ' 条弹幕')
+  setText('viewerLast', profile?.last_text || '本场尚未发言')
+  setText('viewerMemory', profile?.memory || '暂无记录')
+}
+
+function renderPlan() {
+  const agent = sim instanceof AgentSimulation
+  const steps = agent ? sim.plan : sim.scene.chapters
+  const active = agent ? sim.current?.step : sim.current?.label
+  const done = agent ? sim.done : steps.slice(0, sim.next)
+  const key = JSON.stringify([steps, done, active])
+  if (key !== planKey) {
+    planKey = key
+    byId('steps').replaceChildren(...steps.map((title, i) => {
+      const state = title === active ? 'active' : done.includes(title) ? 'done' : ''
+      const li = element('li', state, title)
+      li.prepend(element('span', '', state === 'done' ? '✓' : i + 1))
+      return li
+    }))
+  }
+  byId('steps').hidden = !steps.length
+  setText('progress', steps.length ? steps.filter(t => done.includes(t)).length + ' / ' + steps.length : '等待制定')
+  byId('roomStats').hidden = byId('insights').hidden = !agent
+  if (!agent) return
+  renderAudience()
+  setText('summary', sim.summary || (sim.thinking ? '正在制定直播计划…' : '开播后，小麦会根据目标安排讲解顺序。'))
+  setText('memory', sim.memory || '暂无记录')
+  const seconds = Math.ceil((sim.wakeAt - sim.time) / 1000)
+  if (waiting() && sim.phase === 'live' && !sim.manual && !sim.thinking) {
+    setText('progress', byId('progress').textContent + '  ·  ' + seconds + ' 秒后唤醒')
+  }
+}
+
+function render() {
+  const { phase, chat, current, next } = sim
+  const live = phase === 'live', paused = phase === 'paused'
+  stage.dataset.phase = phase
+  setText('state', live && sim.manual ? '人工接管' : captions[phase])
+  byId('clock').textContent = clock(sim.time)
+  start.querySelector('span').textContent = { ready:'开始试播', live:'暂停', paused:'继续', ended:'重新试播' }[phase]
+  start.querySelector('use').setAttribute('href', live ? '#pause' : '#play')
+  const agent = sim instanceof AgentSimulation
+  byId('interrupt').disabled = !live || (!current && !sim.thinking)
+  byId('helperRow').hidden = !agent
+  chatHelper.disabled = live || paused
+  setText('helperStatus', !chatHelper.checked ? '已关闭' : sim.manual ? '接管中 · 已暂停'
+    : !live && !paused && sim.phase !== 'ended' ? '补答漏问和重复提问' : '已发 ' + (sim.helper?.count || 0) + ' 条文字回复')
+  byId('research').hidden = !agent
+  byId('researchOptions').hidden = !researchAvailable || brain.value !== 'ai'
+  smart.disabled = web.disabled = live || paused
+  if (!live && !paused && byId('researchOptions').hidden) smart.checked = web.checked = false
+  byId('goalRow').hidden = byId('tools').hidden = byId('takeover').hidden = !agent
+  byId('takeover').disabled = !live
+  setText('takeover', sim.manual ? '交还主播' : '人工接管')
+  byId('manual').hidden = !sim.manual || !(live || paused)
+  byId('replyTarget').hidden = !replyTarget
+  if (replyTarget) setText('replyLabel', '回复 #' + replyTarget.id + ' ' + replyTarget.author + ' · ' + replyTarget.text)
+  byId('cancelReply').disabled = !live
+  renderUrgent(agent && (live || paused))
+  setText('request', sim.help ? '主播请求协助 · ' + sim.help : '')
+  byId('say').disabled = !live || !manualText.value.trim()
+  manualText.disabled = !live
+  goal.readOnly = live || paused
+  byId('end').disabled = !(live || paused)
+  brain.disabled = scene.disabled = auto.disabled = live || paused
+  if (sim.failed && brain.disabled) brain.value = 'agent'
+  byId('hint').classList.toggle('notice', sim.failed && live)
+  byId('resumeDecisions').hidden = !live || !sim.standby
+  byId('sendButton').disabled = !live || !text.value.trim()
+  const status = hint()
+  if (byId('hint').textContent !== status) byId('hint').textContent = status
+  byId('count').textContent = chat.length - (sim.helper?.count || 0)
+  const fallback = { ready:'我是小麦，准备好试播啦！', ended:'试播结束，感谢收看！', paused:'已暂停', live: next === sim.scene.chapters.length && !sim.queue.length ? '讲解完毕，欢迎继续提问' : '准备下一段…' }
+  if (agent) {
+    if (sim.manual) fallback.live = '已接管，等待人工发言'
+    else if (sim.standby) fallback.live = '等待新的问题…'
+    else if (sim.thinking) fallback.live = sim.plan.length ? '正在准备下一段…' : '正在制定直播计划…'
+    else fallback.live = waiting() ? '正在听大家的提问…' : '准备继续讲解…'
+  }
+  const phrase = sim.subtitle || fallback[phase]
+  const excerpt = [...phrase].slice(-30).join('')
+  const line = (excerpt === phrase ? '' : '…') + excerpt
+  if (subtitle.lastChild.textContent !== line) subtitle.lastChild.textContent = line
+  renderPlan()
+  renderFeed()
+}
+
+function reset() {
+  const selected = scenes[scene.selectedIndex]
+  const fixed = brain.value === 'mock'
+  sim = fixed ? new Simulation(selected, auto.checked)
+    : new AgentSimulation(selected, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? decide : null, assistant(), chatHelper.checked, () => performance.now())
+  if (!fixed) {
+    const products = Object.entries(sim.products)
+    setText('productCount', products.length + ' 款')
+    byId('products').replaceChildren(...products.map(([id, description]) => {
+      const item = element('p', '', description)
+      item.prepend(element('b', '', id))
+      return item
+    }))
+    byId('catalog').open = false
+    byId('resources').scrollTop = 0
+    researchKey = null
+  }
+  const questions = [...selected.questions]
+  if (!fixed && chatHelper.checked) questions.unshift(selected === scenes[0] ? '云雀多少钱？' : '晨雾多少钱？')
+  if (!fixed && selected === scenes[0]) questions.unshift('稍后对比两款静音键盘？')
+  byId('quick').replaceChildren(...questions.map(question => {
+    const btn = element('button', '', question)
+    btn.type = 'button'
+    btn.onclick = () => { text.value = question; text.focus(); render() }
+    return btn
+  }))
+  clearReply()
+  tab('messages')
+  render()
+}
+
+scenes.forEach(s => scene.add(new Option(s.title)))
+for (const select of [author, viewer]) {
+  viewers.forEach(name => select.add(new Option(name)))
+  select.value = '小林'
+  select.onchange = () => {
+    viewer.value = author.value = select.value
+    byId('face').replaceChildren(avatar(author.value))
+    byId('viewerMemory').scrollTop = 0
+    if (sim instanceof AgentSimulation) renderAudience()
+  }
+}
+byId('face').replaceChildren(avatar(author.value))
+chatHelper.onchange = () => { if (sim.phase === 'ready') reset(); else render() }
+brain.onchange = reset
+scene.onchange = () => {
+  goal.value = defaultGoal(scenes[scene.selectedIndex])
+  text.value = ''
+  reset()
+}
+auto.onchange = () => { if (sim.phase === 'ready') reset() }
+document.querySelectorAll('.tabs button').forEach(button => {
+  button.onclick = () => tab(button.id)
+})
+byId('help').onclick = () => byId('guide').showModal()
+start.onclick = () => {
+  if (sim.phase === 'ready' || sim.phase === 'ended') {
+    if (!goal.value.trim()) goal.value = defaultGoal(sim.scene)
+    reset()
+    sim.log(brain.selectedOptions[0].textContent)
+    sim.start()
+  } else sim.togglePause()
+  last = performance.now()
+  render()
+}
+byId('resumeDecisions').onclick = () => {
+  sim.resumeDecisions()
+  render()
+}
+byId('locateUrgent').onclick = event => {
+  const id = Number(event.currentTarget.dataset.id)
+  if (panel !== 'messages') tab('messages')
+  const row = messageRows.get(id)
+  if (!row) return
+  row.item.scrollIntoView({ block: 'center' })
+  row.item.tabIndex = -1
+  row.item.focus({ preventScroll: true })
+}
+byId('cancelReply').onclick = () => {
+  replyTarget = null
+  render()
+  manualText.focus()
+}
+byId('takeover').onclick = () => {
+  clearReply()
+  if (sim.manual) sim.release()
+  else sim.takeover()
+  render()
+  if (sim.manual) manualText.focus()
+}
+manualText.oninput = render
+byId('manual').onsubmit = event => {
+  event.preventDefault()
+  if (!sim.say(manualText.value.trim(), replyTarget ? [replyTarget.id] : [])) return
+  clearReply()
+  render()
+  manualText.focus()
+}
+byId('interrupt').onclick = () => { sim.finish('打断'); render() }
+byId('end').onclick = () => {
+  sim.stop()
+  clearReply()
+  smart.checked = web.checked = false
+  render()
+  refreshBrain()
+}
+text.oninput = render
+byId('compose').onsubmit = event => {
+  event.preventDefault()
+  if (!sim.send(author.value, text.value)) return
+  text.value = ''
+  render()
+  if (panel === 'messages') feed.scrollTop = feed.scrollHeight
+  text.focus()
+}
+byId('zoom').onclick = () => {
+  const large = stage.classList.toggle('large')
+  const label = large ? '退出放大' : '放大画面'
+  byId('zoom').setAttribute('aria-label', label)
+  byId('zoom').title = label
+}
+document.onkeydown = event => {
+  if (event.key === 'Escape' && stage.classList.contains('large')) byId('zoom').click()
+}
+scene.onchange()
+refreshBrain()
+setInterval(refreshBrain, 15000)
+setInterval(() => {
+  if (sim.phase !== 'live') return
+  const now = performance.now()
+  sim.tick(Math.min(250, now - last) * Number(byId('rate').value))
+  last = now
+  render()
+}, 80)
