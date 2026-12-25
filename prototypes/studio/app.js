@@ -32,6 +32,7 @@ async function refreshBrain() {
     const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
     if (res.ok) {
       const info = await res.json()
+      if (info.voice && !mediaRequested) setupMedia(info)
       online = info.online === true && info.agent === true
       research = online && info.research === true
     }
@@ -43,6 +44,65 @@ async function refreshBrain() {
   if (!online && brain.value === 'ai') brain.value = 'agent'
   render()
 }
+
+let mediaRequested = false, VoiceOutput, output, unmount
+const audioOn = byId('audioOn')
+const rate = byId('rate')
+const avatarFile = byId('avatarFile')
+
+async function setupMedia(info) {
+  mediaRequested = true
+  byId('media').hidden = false
+  setText('voiceName', info.voice === 'kokoro' ? 'Kokoro 语音' : 'Qwen · ' + info.voice)
+  audioOn.disabled = true
+  if ('avatar' in info) {
+    byId('pickAvatar').hidden = false
+    if (info.avatar) loadAvatar('./avatar.vrm')
+  }
+  try {
+    VoiceOutput = (await import('./voice.mjs')).VoiceOutput
+  } catch {
+    setText('audioState', '无法加载语音组件')
+  }
+  render()
+}
+
+async function loadAvatar(url) {
+  byId('pickAvatar').disabled = true
+  setText('avatarState', '加载形象中…')
+  const previous = byId('avatarCanvas')
+  const canvas = previous.cloneNode(false)
+  try {
+    const { mountAvatar } = await import('./avatar.js')
+    const release = await mountAvatar(canvas, url, () => output?.level() || 0)
+    unmount?.()
+    unmount = release
+    previous.replaceWith(canvas)
+    canvas.hidden = false
+    const room = stage.querySelector('.room')
+    room.src = 'room.svg#backdrop'
+    room.alt = ''
+    setText('avatarState', '3D 已就绪')
+  } catch {
+    setText('avatarState', '形象加载失败')
+  } finally {
+    byId('pickAvatar').disabled = false
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
+}
+
+byId('pickAvatar').onclick = () => avatarFile.click()
+avatarFile.onchange = () => {
+  const file = avatarFile.files[0]
+  avatarFile.value = ''
+  if (!file) return
+  if (file.size > 64 * 1024 * 1024 || !/\.vrm$/i.test(file.name)) {
+    setText('avatarState', '请选择 64 MB 以内的 VRM')
+    return
+  }
+  loadAvatar(URL.createObjectURL(file))
+}
+audioOn.onchange = () => render()
 
 const decisionCodes = { 401:'auth', 403:'auth', 422:'invalid', 429:'limited', 502:'format', 503:'network', 504:'timeout' }
 
@@ -308,6 +368,18 @@ function renderPlan() {
 function render() {
   const { phase, chat, current, next } = sim
   const live = phase === 'live', paused = phase === 'paused'
+  const active = live || paused
+  audioOn.disabled = active || !VoiceOutput
+  if (VoiceOutput) {
+    rate.disabled = active ? !!output : audioOn.checked
+    if (rate.disabled) rate.value = '1'
+    const state = sim.voiceFailed ? '语音中断 · 已切换字幕'
+      : !(active ? output : audioOn.checked) ? '仅字幕'
+      : paused ? '已暂停' : current?.track ? current.visible ? '播放中' : '正在合成…'
+      : '本地合成 · 1 倍速'
+    byId('audioState').classList.toggle('warning', !!sim.voiceFailed)
+    setText('audioState', state)
+  }
   stage.dataset.phase = phase
   setText('state', live && sim.manual ? '人工接管' : captions[phase])
   byId('clock').textContent = clock(sim.time)
@@ -359,7 +431,7 @@ function render() {
     else if (sim.thinking) fallback.live = sim.plan.length ? '正在准备下一段…' : '正在制定直播计划…'
     else fallback.live = waiting() ? '正在听大家的提问…' : '准备继续讲解…'
   }
-  const phrase = sim.subtitle || fallback[phase]
+  const phrase = sim.subtitle || (live && current?.track ? '正在合成语音…' : fallback[phase])
   const excerpt = [...phrase].slice(-30).join('')
   const line = (excerpt === phrase ? '' : '…') + excerpt
   if (subtitle.lastChild.textContent !== line) subtitle.lastChild.textContent = line
@@ -368,6 +440,8 @@ function render() {
 }
 
 function reset() {
+  output?.dispose()
+  output = null
   const selected = scenes[scene.selectedIndex]
   const fixed = brain.value === 'mock'
   sim = fixed ? new Simulation(selected, auto.checked)
@@ -476,6 +550,14 @@ start.onclick = () => {
   if (sim.phase === 'ready' || sim.phase === 'ended') {
     if (!goal.value.trim()) goal.value = defaultGoal(sim.scene)
     reset()
+    if (VoiceOutput && audioOn.checked) {
+      try {
+        output = new VoiceOutput()
+        sim.voice = output
+      } catch {
+        sim.voiceFailed = true
+      }
+    }
     sim.log(brain.selectedOptions[0].textContent)
     sim.start()
   } else sim.togglePause()
@@ -518,6 +600,8 @@ byId('manual').onsubmit = event => {
 byId('interrupt').onclick = () => { sim.finish('打断'); render() }
 byId('end').onclick = () => {
   sim.stop()
+  output?.dispose()
+  output = null
   clearReply()
   smart.checked = web.checked = false
   render()

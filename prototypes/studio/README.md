@@ -1,7 +1,66 @@
-# OpenLive Agent v0.6 · Studio 模拟直播间
+# OpenLive Agent v0.7 · Studio 本地数字人试播
 
-直接打开 `index.html` 即可试播。默认的「模拟 Agent · 离线」用本地规则演示交互，不需要服务器或密钥。
-右上角还能切到原版固定讲稿。所有模式都只显示字幕，不合成音频、不推流。商品和价格均为虚构。
+本版让小麦用中文口播，3D 形象会眨眼、呼吸，随播放音量开合嘴巴。先用离线 Agent 即可试播，
+无需密钥。直接打开 index.html 或导出的单页仍可使用字幕版。所有模式都不推流，商品和价格均为虚构。
+
+## 首次运行
+
+在源码的 prototypes/studio 目录执行。建议使用 Python 3.11 的最新补丁版、Node.js 22、npm 和支持 WebGL 2 的桌面 Chromium。
+下面的路径适用于 Linux 和 macOS。首次安装和下载需要网络。请先查看下方的样例许可。
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r voice/local.txt
+npm ci
+npm run build
+.venv/bin/python download_models.py avatar kokoro
+.venv/bin/python local.py --voice kokoro
+```
+
+打开 <http://127.0.0.1:8113/>，等待「3D 已就绪」与「Kokoro 语音」，点「开始试播」。
+再次运行只需最后一行。退出用 Ctrl+C。浏览器只访问本地服务。请保留回环监听和同源校验，不公开此端口。
+首次请求若浏览器阻止播放，请允许此页面使用声音并重新试播。
+
+- 关自动弹幕，等开场后发送「我想要一把安静的键盘」。核对声音、口型和字幕。小助手的文字回复不朗读。
+- 点暂停再继续，检查同一句从原处继续播放。人工接管后关联一条问题，播到一半打断，问题应仍待答。
+  再关联并完整说完，复盘只增加一次已回复。中途结束不会把未播完的问题算成完答。
+- 「加载 VRM」可以换成本机有使用权的单文件模型（最多 64 MiB）。文件只在页面内读取，禁止外链资源。
+  仅加载可信文件，刷新恢复默认样例。若不下载 avatar，也可自行选文件。若不构建前端，则保留原画面和本地语音。
+- 关闭语音可恢复模拟倍速。语音模式固定 1 倍速。字幕按分句的音频时长估算，口型只随音量变化，没有音素级对齐。
+  首句起播前合成失败会切换字幕。中途断流保留完整播出的分句和待答编号，本场后续改用字幕。人工发言不会自动重播。
+- 使用本地语音时只有显式添加 --deepseek 才会启用下文的 DeepSeek 配置。未加该参数时决策和联网检索接口关闭。
+  旧的 python3 local.py 启动方式仍使用 8111 和原有密钥流程。
+
+## 可选的 Qwen 中文音色
+
+仅当前 Qwen 适配器需要支持 BF16 的 NVIDIA CUDA 环境和系统 SoX。建议给它单独创建 Python 3.11 环境。
+先按上文完成前端构建并下载 avatar，停止已占用 8113 的本版服务，再执行以下命令。
+
+```sh
+python3.11 -m venv .venv-qwen
+.venv-qwen/bin/python -m pip install -r voice/qwen.txt
+.venv-qwen/bin/python download_models.py qwen
+HF_HUB_OFFLINE=1 .venv-qwen/bin/python local.py --voice Vivian
+```
+
+可将 Vivian 换成 Serena。适配器逐句合成，一个分句合成完即发给浏览器，无需等待整段结束。
+Qwen 的参考推理实现可能慢于播放速度，句间会停顿。打断会立刻停止浏览器播放并丢弃旧响应，
+后台已开始的单次合成仍可能继续占用资源。新请求最多等待 45 秒取得引擎。
+
+## 资源与来源
+
+下载脚本仅写入 ~/.cache/openlive/models，核对 SHA-256 后保存。已有同名文件内容不同会停止。
+模型与前端构建产物不随源码分发，外部资源及其许可独立于 OpenLive。
+
+- [AvatarSample_B](https://github.com/pixiv/ChatVRM/blob/b542aa00e19dccf9fc48ba340cf7eee011d2329a/public/AvatarSample_B.vrm) 约 21 MB。请遵守
+  [VRoid 样例条款](https://vroid.pixiv.help/hc/en-us/articles/4402394424089-VRoidPreset-A-Z) 与
+  [VRM 许可](https://vrm.dev/en/licenses/1.0/)，不要将样例标为 CC0。前端用 [three-vrm](https://github.com/pixiv/three-vrm)。
+- [sherpa-onnx Kokoro v1.1 中英模型](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html)
+  压缩包约 365 MB，另需解压空间。保留模型目录的 LICENSE、词典和发音数据。
+- [Qwen3-TTS 1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) 权重与分词器共约 4.52 GB。
+  依赖与模型分开安装。两种适配器都用预设音色，不采集麦克风或真人参考录音。
+
+实现与验证记录见 [SIM-11](../../docs/tasks/sim-11-local-studio.md)。以下历史版本的使用说明在字幕模式下仍适用。
 
 ## [SIM-09 首答计时](../../docs/tasks/sim-09-reply-timing.md)
 
@@ -162,5 +221,5 @@ python3 local.py
 ## 测试
 
 在本目录执行 `node --test *.test.js` 和 `python3 -B -m unittest discover -q`。
-Python 测试还需 httpx。测试使用可控模拟时钟与本地模型替身，不会调用付费服务。
+Python 测试在 voice/local.txt 环境中另装 httpx。测试使用可控模拟时钟与本地模型替身，不会调用付费服务。
 主工程另在仓库根目录执行 `make check`。

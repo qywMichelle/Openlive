@@ -1,0 +1,14 @@
+{
+  "name": "openlive-studio-avatar",
+  "private": true,
+  "scripts": {
+    "build": "esbuild avatar.js --bundle --format=esm --target=es2020 --minify --outfile=dist/avatar.js"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.7.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

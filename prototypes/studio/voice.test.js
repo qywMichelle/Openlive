@@ -1,0 +1,152 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { AgentSimulation } = require('./agent.js')
+
+function studio() {
+  const sim = new AgentSimulation(undefined, false)
+  const output = {
+    play(text) {
+      return {
+        text, visible:0, played:0, remaining:0,
+        progress() { return this },
+        stop() { this.stopped = true }
+      }
+    },
+    pause(paused) { this.paused = paused }
+  }
+  sim.voice = output
+  sim.start()
+  const intro = sim.current.track
+  sim.takeover()
+  assert.ok(intro.stopped)
+  sim.send('甲', '这款怎么样？')
+  sim.say('先试手感。再看配列。', [1])
+  return { sim, output, track:sim.current.track }
+}
+
+test('a long synthesis and an empty playback queue cannot finish a reply', () => {
+  const { sim, output, track } = studio()
+  sim.tick(10000)
+  assert.equal(sim.subtitle, '')
+  assert.equal(sim.review().pending, 1)
+  track.visible = 2
+  sim.tick(50)
+  assert.equal(sim.subtitle, '先试')
+  sim.togglePause()
+  assert.ok(output.paused)
+  track.visible = track.played = 5
+  sim.tick(8000)
+  assert.equal(sim.subtitle, '先试')
+  sim.togglePause()
+  assert.ok(!output.paused)
+  sim.tick(1500)
+  assert.equal(sim.review().answered, 0)
+  track.visible = track.played = 10
+  track.done = true
+  sim.tick(50)
+  assert.ok(track.stopped)
+  assert.equal(sim.review().firstVisibleMs, 10050)
+  assert.equal(sim.review().firstReplyMs, 11600)
+  assert.equal(sim.review().answered, 1)
+  assert.equal(sim.history.at(-1).spoken, track.text)
+})
+
+test('only finished sentences are kept on interrupt and late results cannot answer a retry', () => {
+  const { sim, track } = studio()
+  track.visible = 8
+  track.played = 5
+  sim.tick(50)
+  sim.finish('打断')
+  assert.ok(track.stopped)
+  assert.equal(sim.history.at(-1).spoken, '先试手感。')
+  assert.ok(sim.say(track.text, [1]))
+  track.done = true
+  sim.tick(2500)
+  assert.equal(sim.subtitle, '')
+  assert.equal(sim.review().pending, 1)
+  sim.stop()
+  assert.equal(sim.history.length, 1)
+  assert.equal(sim.history[0].spoken, '先试手感。')
+  assert.equal(sim.review().duplicates, 0)
+})
+
+test('failure before first sound falls back to captions, mid-speech failure keeps pending', () => {
+  const { sim, track } = studio()
+  track.failed = true
+  sim.tick(50)
+  assert.equal(sim.subtitle, '先')
+  assert.ok(sim.voiceFailed)
+  sim.tick(5000)
+  assert.equal(sim.review().answered, 1)
+  const other = studio()
+  other.track.visible = 3
+  other.sim.tick(500)
+  other.track.failed = true
+  other.sim.tick(5000)
+  assert.equal(other.sim.current, null)
+  assert.equal(other.sim.review().pending, 1)
+  assert.equal(other.sim.history.length, 0)
+})
+
+test('voice playback needs both the last audio frame and an explicit stream terminator', async t => {
+  const { VoiceOutput } = await import('./voice.mjs')
+  const sources = []
+  class Context {
+    state = 'running'
+    currentTime = 0
+    async resume() {}
+    async close() {}
+    createAnalyser() { return { connect() {} } }
+    createBuffer(_, size, rate) {
+      return { duration: size / rate, getChannelData: () => new Float32Array(size) }
+    }
+    createBufferSource() {
+      const source = { start() {}, stop() {}, connect() {}, disconnect() {} }
+      sources.push(source)
+      return source
+    }
+  }
+  const real = global.AudioContext
+  global.AudioContext = Context
+  t.after(() => { global.AudioContext = real })
+  let stream
+  t.mock.method(global, 'fetch', async () => new Response(new ReadableStream({
+    start(controller) { stream = controller }
+  })))
+  const output = new VoiceOutput()
+  t.after(() => output.dispose())
+  const next = () => new Promise(resolve => setImmediate(resolve))
+  const part = JSON.stringify({ pcm:'AQACAA==', rate:24000, start:0, end:2 }) + '\n'
+  const encode = s => new TextEncoder().encode(s)
+  const track = output.play('你好')
+  stream.enqueue(encode(part.slice(0, 5)))
+  stream.enqueue(encode(part.slice(5)))
+  await next()
+  output.context.currentTime = 1
+  assert.equal(track.progress().played, 2)
+  assert.ok(!track.progress().done)
+  stream.enqueue(encode('{"done":true}\n'))
+  stream.close()
+  await next()
+  assert.ok(!track.progress().done)
+  sources[0].onended()
+  assert.ok(track.progress().done)
+  track.stop()
+  const cut = output.play('你好')
+  stream.enqueue(encode(part))
+  stream.close()
+  await next()
+  output.context.currentTime = 2
+  assert.equal(cut.progress().played, 0)
+  assert.equal(cut.progress().visible, 0)
+  assert.ok(cut.progress().failed)
+  assert.ok(!cut.progress().done)
+  assert.equal(output.level(), 0)
+  const gap = output.play('甲乙丙丁戊己')
+  stream.enqueue(encode(part + JSON.stringify({ start:4, end:6, rate:24000, pcm:'AQACAA==' }) +
+    '\n{"done":true}\n'))
+  stream.close()
+  await next()
+  assert.ok(gap.progress().failed)
+  assert.ok(!gap.progress().done)
+})

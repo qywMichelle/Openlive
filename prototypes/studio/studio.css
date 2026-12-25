@@ -290,3 +290,16 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
 #locateUrgent { color:#853900; background:white }
 #hint { overflow-wrap:anywhere; height:auto; min-height:20px }
 #resumeDecisions { display:block; margin:6px auto 0; border-radius:7px; background:#f2efff; color:#583ac1; padding:5px 10px; font-size:13px }
+
+#avatarCanvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+#media { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding:10px 18px; background:#f6f5fc; font-size:13px; color:#575374 }
+#media .switch { color:#373453; font-weight:600 }
+#avatarState { margin-left:auto }
+#pickAvatar { color:var(--violet); border:1px solid #dcd6f7; padding:4px 9px; border-radius:8px; background:white }
+#media .warning { color:#9a4312 }
+#stage:has(canvas:not([hidden])) #subtitle { bottom:3%; padding:6px 12px; font-size:clamp(12px,1.25vw,16px) }
+@media(max-width:600px) {
+  #media { gap:6px 9px; padding:8px 10px; font-size:12px }
+  #avatarState { margin-left:0 }
+  #stage:has(canvas:not([hidden])) { aspect-ratio:1.4 }
+}

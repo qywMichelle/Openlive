@@ -73,7 +73,10 @@
 <path d="M30 406h107l-10 76H42z" fill="#54418b"/><rect x="25" y="399" width="116" height="17" rx="6" fill="#9072c2"/>
 <use href="#spark" transform="translate(262 203) scale(1.15)"/><use href="#spark" transform="translate(713 210) scale(.65)"/>
 <use href="#spark" transform="translate(694 235) scale(.36)"/><use href="#spark" transform="translate(228 232) scale(.4)"/>
+<style>#backdrop:target ~ .presenter{display:none}</style>
+<g id="backdrop"/>
 <!-- Presenter -->
+<g class="presenter">
 <path d="M332 501q-13-155 69-155h198q78 0 69 155" fill="#201d4e" stroke="#7051b6" stroke-width="10"/>
 <rect x="373" y="368" width="254" height="185" rx="84" fill="url(#shell)"/>
 <path d="M407 399q92 66 186 0l-27-46H434z" fill="#827ccc"/>
@@ -92,12 +95,13 @@
  <path d="M484 289q16 22 32 0" stroke="#88ffff" stroke-width="8" stroke-linecap="round"/>
  <path d="M399 304h19m164 0h19" stroke="#ff92c3" stroke-width="10" stroke-linecap="round"/>
 </g>
+</g>
 <!-- Desk and studio boom -->
 <path fill="#27204e" d="M0 475h1000v85H0z"/>
 <path stroke="#ad72bf" stroke-width="6" d="M0 476h1000"/>
 <ellipse cx="500" cy="493" rx="328" ry="24" fill="#111334"/>
-<rect x="365" y="448" width="84" height="44" rx="22" fill="url(#shell)"/>
-<rect x="541" y="448" width="84" height="44" rx="22" fill="url(#shell)"/>
+<rect class="presenter" x="365" y="448" width="84" height="44" rx="22" fill="url(#shell)"/>
+<rect class="presenter" x="541" y="448" width="84" height="44" rx="22" fill="url(#shell)"/>
 <g transform="rotate(-5 210 432)">
  <rect x="186" y="397" width="38" height="56" rx="18" stroke="#c1acff" stroke-width="12"/>
  <rect x="124" y="386" width="78" height="90" rx="16" fill="url(#plastic)"/>

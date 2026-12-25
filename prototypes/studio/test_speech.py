@@ -1,0 +1,72 @@
+"""The local HTTP and PCM contract must work without loading a speech model."""
+
+import base64
+import json
+import unittest
+from unittest.mock import Mock, patch
+
+import local
+import speech
+from fastapi.testclient import TestClient
+
+ADDRESS = "127.0.0.1:8113"
+ORIGIN = f"http://{ADDRESS}"
+
+
+class SpeechTests(unittest.TestCase):
+    def setUp(self):
+        self.synth = Mock(return_value=([0, -1, 1], 24000))
+        self.voice = speech.Speech("mock", self.synth)
+        app = local.create_app(None, None, voice=self.voice, address=ADDRESS)
+        self.client = self.enterContext(
+            TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN, "X-OpenLive": "studio"})
+        )
+
+    def test_offline_speech_does_not_enable_remote_requests(self):
+        caps = self.client.get("/api/brain").json()
+        self.assertFalse(caps["online"])
+        self.assertEqual(caps["voice"], "mock")
+        for route in ["decide", "research"]:
+            self.assertEqual(self.client.post("/api/" + route).status_code, 404)
+        for name in ["local.py", "speech.py", "download_models.py", "voice/qwen.sha256"]:
+            self.assertEqual(self.client.get("/" + name).status_code, 404)
+        for header in [{"origin": "null"}, {"host": "example.com"}, {"x-openlive": "other"}]:
+            response = self.client.post("/api/speech", json={"text": "你好"}, headers=header)
+            self.assertEqual(response.status_code, 403)
+        self.synth.assert_not_called()
+
+    def test_input_limits(self):
+        for data in [
+            {},
+            {"text": 2},
+            {"text": "..."},
+            {"text": "哈" * 181},
+            {"text": "好", "id": 1},
+        ]:
+            self.assertEqual(self.client.post("/api/speech", json=data).status_code, 422)
+        self.assertEqual(self.client.post("/api/speech", content=b" " * 2049).status_code, 413)
+        self.synth.assert_not_called()
+
+    def test_unicode_boundaries_and_signed_little_endian(self):
+        text = "你好👋，今天讲键盘。先来试试手感！"
+        response = self.client.post("/api/speech", json={"text": text})
+        first, last, end = map(json.loads, response.text.splitlines())
+        self.assertEqual(first["start"], 0)
+        self.assertEqual(last["start"], first["end"])
+        self.assertEqual(first["end"], text.index("。") + 1)
+        self.assertEqual(last["end"], len(text))
+        self.assertEqual(first["rate"], 24000)
+        self.assertEqual(base64.b64decode(first["pcm"]), bytes([0, 0, 1, 128, 255, 127]))
+        self.assertEqual(end, {"done": True})
+        self.assertEqual("".join(c.args[0] for c in self.synth.call_args_list), text)
+
+    def test_error_never_emits_success_or_provider_details(self):
+        self.synth.side_effect = RuntimeError("private-detail")
+        self.assertEqual(list(self.voice.stream("你好")), ['{"failed":true}\n'])
+        self.assertFalse(self.voice.lock.locked())
+
+    def test_new_turn_can_wait_for_outstanding_inference(self):
+        with patch.object(self.voice, "lock") as lock:
+            self.assertEqual(json.loads(list(self.voice.stream("继续"))[-1]), {"done": True})
+            lock.acquire.assert_called_once_with(timeout=45)
+            lock.release.assert_called_once()

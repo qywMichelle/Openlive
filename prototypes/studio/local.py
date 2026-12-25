@@ -1,5 +1,6 @@
-"""Optional loopback-only DeepSeek Studio for a single trusted developer."""
+"""Single-user loopback Studio with optional local speech and DeepSeek."""
 
+import argparse
 import asyncio
 import getpass
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 import research
+import speech
 import uvicorn
 import worker
 from fastapi import FastAPI, HTTPException, Request
@@ -21,9 +23,10 @@ PORT = 8111
 ADDRESS = f"{HOST}:{PORT}"
 
 
-def create_app(endpoint, key):
-    worker.validate_endpoint(endpoint)
-    if not key:
+def create_app(endpoint, key, *, voice=None, address=ADDRESS):
+    if endpoint is not None:
+        worker.validate_endpoint(endpoint)
+    if endpoint is not None and not key:
         raise ValueError("Missing API key")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     busy = asyncio.Lock()
@@ -31,10 +34,10 @@ def create_app(endpoint, key):
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
-        if request.headers.get("host") != ADDRESS:
+        if request.headers.get("host") != address:
             return Response(status_code=403)
         if request.method == "POST" and (
-            request.headers.get("origin") != f"http://{ADDRESS}"
+            request.headers.get("origin") != f"http://{address}"
             or request.headers.get("x-openlive") != "studio"
         ):
             return Response(status_code=403)
@@ -43,12 +46,34 @@ def create_app(endpoint, key):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    media = {}
+    if voice:
+        media["voice"] = voice.name
+        app.post("/api/speech")(voice.speak)
+        bundle = ROOT / "dist/avatar.js"
+        model = speech.MODELS / "avatar.vrm"
+        if bundle.is_file():
+            media["avatar"] = model.is_file()
+
+            @app.get("/avatar.js")
+            async def avatar_script():
+                return FileResponse(bundle)
+
+            @app.get("/avatar.vrm")
+            async def avatar_model():
+                if not model.is_file():
+                    raise HTTPException(404)
+                return FileResponse(model, media_type="model/gltf-binary")
+
     @app.get("/api/brain")
     async def status():
-        return {"online": True, "agent": True, "research": True}
+        online = endpoint is not None
+        return {"online": online, "agent": online, "research": online, **media}
 
     @app.post("/api/research")
     async def prepare(request: Request):
+        if endpoint is None:
+            raise HTTPException(404)
         body = bytearray()
         async for chunk in request.stream():
             if len(body) + len(chunk) > 16384:
@@ -70,6 +95,8 @@ def create_app(endpoint, key):
 
     @app.post("/api/decide")
     async def decide(request: Request):
+        if endpoint is None:
+            raise HTTPException(404)
         cue = await observation(request)
         # Aborting fetch cannot stop an already running upstream request.
         # Serialize its replacement and skip any queued requests since cancelled.
@@ -95,7 +122,7 @@ def create_app(endpoint, key):
 
     @app.get("/{name}")
     async def asset(name: str):
-        if name not in ASSETS:
+        if name not in ASSETS and not (voice and name == "voice.mjs"):
             raise HTTPException(404)
         return FileResponse(ROOT / name)
 
@@ -103,8 +130,17 @@ def create_app(endpoint, key):
 
 
 if __name__ == "__main__":
-    server = create_app(
-        os.environ["OPENLIVE_QS_URL"],
-        os.environ.pop("OPENLIVE_API_KEY", "") or getpass.getpass("DeepSeek API key: "),
-    )
-    uvicorn.run(server, host=HOST, port=PORT, access_log=False, proxy_headers=False)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--voice", choices=("kokoro", "Vivian", "Serena"))
+    parser.add_argument("--deepseek", action="store_true", help="Enable DeepSeek in voice mode")
+    args = parser.parse_args()
+    port = 8113 if args.voice else PORT
+    endpoint = key = voice = None
+    if not args.voice or args.deepseek:
+        endpoint = os.environ["OPENLIVE_QS_URL"]
+        key = os.environ.pop("OPENLIVE_API_KEY", "") or getpass.getpass("DeepSeek API key: ")
+    if args.voice:
+        engine = speech.kokoro() if args.voice == "kokoro" else speech.qwen(args.voice)
+        voice = speech.Speech(args.voice, engine)
+    server = create_app(endpoint, key, voice=voice, address=f"{HOST}:{port}")
+    uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)

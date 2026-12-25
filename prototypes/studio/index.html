@@ -34,7 +34,7 @@
 </div></header>
 <main class="wrap">
   <div class="heading">
-    <h1>模拟直播间 <small>v0.6</small></h1>
+    <h1>模拟直播间 <small>v0.7</small></h1>
     <label class="selector"><svg><use href="#layers"/></svg>
       <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
     </label>
@@ -54,10 +54,18 @@
     <section class="card studio" aria-label="模拟主播">
       <div id="stage">
         <img class="room" alt="戴耳机的小麦，坐在夜色中的直播台前" src="room.svg">
+        <canvas id="avatarCanvas" aria-label="3D 虚拟主播" hidden></canvas>
         <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
           <button aria-label="放大画面" id="zoom" title="放大画面"><svg><use href="#expand"/></svg></button>
         </div>
         <div id="subtitle"><svg><use href="#wave"/></svg><span></span></div>
+      </div>
+      <div id="media" hidden>
+        <label class="switch"><input type="checkbox" id="audioOn" checked><span id="voiceName"></span></label>
+        <span id="audioState" role="status"></span>
+        <span id="avatarState"></span>
+        <button id="pickAvatar" hidden>加载 VRM</button>
+        <input type="file" accept=".vrm" id="avatarFile" hidden>
       </div>
       <div class="controls">
         <button class="primary" id="start"><svg><use href="#play"/></svg><span>开始试播</span></button>
@@ -169,9 +177,11 @@
 </dialog>
 <dialog id="guide">
   <form method="dialog"><div class="row"><h2>试播指南</h2><button aria-label="关闭">×</button></div>
-  <p>试播只显示字幕，没有声音，不会推流。刷新会清空记录。开播前可在右上角切换模式。</p>
+  <p>试播不会推流。默认使用字幕，本地语音版可开启朗读。刷新会清空记录。开播前可在右上角切换模式。</p>
   <p>模拟 Agent 使用离线规则演示计划调整和记忆，支持键盘和咖啡两个场景。固定讲稿会按顺序讲解并用关键词回复。</p>
   <p>选择 DeepSeek 后，开播会持续调用模型。目标、弹幕、计划、场次与观众记忆、发言和工具结果等信息会送往开发机和模型服务。使用 Cowork 版时，Cowork 会中转这些信息。请勿输入敏感信息。模型不可用时自动切回离线模拟，可点击「重连 DeepSeek」继续本场试播。重连会再次调用模型。</p>
+  <h3>本地语音与 3D 形象</h3>
+  <p>本地语音服务开启后可在开播前选择朗读，语音模式锁定 1 倍速。文字小助手不朗读。口型跟随音量，字幕按分句时长估算。可从本机加载有使用权的 VRM 文件，刷新后还原。</p>
   <h3>查看直播资料</h3>
   <p>打开「资料」可查看本场模拟商品与检索记录。助理会根据弹幕提前查找本地资料，主播也能主动查询。弹幕编号对应「实时弹幕」中的 # 标记。</p>
   <p>支持在线助理的服务会在选择 DeepSeek 后显示两个可选开关。「智能筛选」会将新弹幕交给 DeepSeek 额外分析，可能产生费用。「联网查百科」仅用预设公开关键词查询中文维基百科，不发弹幕原文或观众身份。百科内容仅供参考。</p>
@@ -186,7 +196,7 @@
   <p>用小林发送「我预算 300 元」，再切换到阿远发送「我预算 800 元」。在直播计划下查看两人的本场记忆。切换这里的观众也会切换发弹幕的身份。候场预览不计入互动。</p>
   <h3>试一次接管</h3>
   <p>「暂停」冻结模拟时间。「打断」终止当前一轮。选择 Agent 模式时，点击「人工接管」可以自己发言，再按「交还主播」让小麦继续。事件记录会保留实际播出的内容。</p>
-  <p>人工接管时，在实时弹幕点「回复此条」关联问题，字幕播完才算已答。中途打断可重新选择。无需口播时点「标记已处理」。未关联问题的人工发言不会清除待答弹幕。</p>
+  <p>人工接管时，在实时弹幕点「回复此条」关联问题，语音或字幕播完才算已答。中途打断可重新选择。无需口播时点「标记已处理」。未关联问题的人工发言不会清除待答弹幕。</p>
   <p>结束后可查看本场记录。重新开播、切换模式或场景会清空记录。</p>
   <button class="primary">知道了</button></form>
 </dialog>

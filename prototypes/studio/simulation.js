@@ -130,12 +130,17 @@ class Simulation {
     turn.start = this.time
     turn.pending = false
     turn.saved = null
-    this.log('开始发言 · ' + turn.label)
+    if (this.voice) {
+      turn.track = this.voice.play(turn.letters.join(''))
+      turn.visible = 0
+      this.log('合成语音 · ' + turn.label)
+    } else this.log('开始发言 · ' + turn.label)
   }
 
   get subtitle() {
     if (!this.current) return ''
-    const { start, letters } = this.current
+    const { start, letters, track, visible } = this.current
+    if (track) return letters.slice(0, visible).join('')
     return letters.slice(0, 1 + Math.floor((this.time - start) / 175)).join('')
   }
 
@@ -152,6 +157,7 @@ class Simulation {
 
   get speechRemaining() {
     if (!this.current || this.current.pending) return 0
+    if (this.current.track) return this.current.remaining || 0
     return this.current.letters.length * 175 + 900 - (this.time - this.current.start)
   }
 
@@ -161,7 +167,27 @@ class Simulation {
       this.send(viewers[this.cue + 1], this.scene.questions[this.cue])
       this.cue++
     }
-    if (this.current && !this.current.pending && this.speechRemaining <= 0) {
+    const turn = this.current
+    if (turn?.track) {
+      const { visible, played, remaining, done, failed } = turn.track.progress()
+      if (!turn.visible && visible) {
+        turn.start = this.time
+        this.log('开始发言 · ' + turn.label)
+      }
+      Object.assign(turn, { visible, played, remaining })
+      if (failed) {
+        this.voice = null
+        this.voiceFailed = true
+        this.log('语音不可用 · 本场切换字幕')
+        if (visible) this.finish('语音中断')
+        else {
+          turn.track = null
+          turn.start = this.time
+        }
+      } else if (done) this.finish('说完')
+      return
+    }
+    if (turn && !turn.pending && this.speechRemaining <= 0) {
       this.finish('说完')
     }
   }
@@ -173,19 +199,27 @@ class Simulation {
 
   finish(reason) {
     if (!this.current) return
+    if (this.current.track) {
+      this.current.track.stop()
+      // Without word timestamps only fully played segments are certain on interruption.
+      if (reason !== '说完') this.current.visible = this.current.played || 0
+    }
     this.current.controller?.abort()
-    if (this.subtitle) {
-      this.history.push({ question: this.current.question, spoken: this.subtitle })
+    const entry = { question: this.current.question, spoken: this.subtitle }
+    if (entry.spoken) {
+      this.history.push(entry)
       if (this.history.length > 4) this.history.shift()
     }
     this.log(reason + ' · ' + this.current.label + ' · ' + this.subtitle)
     this.current = null
     this.availableAt = this.time + 650
+    return entry
   }
 
   togglePause() {
     if (!['live', 'paused'].includes(this.phase)) return
     this.phase = this.phase === 'live' ? 'paused' : 'live'
+    this.voice?.pause(this.phase === 'paused')
     this.log(this.phase === 'paused' ? '暂停试播' : '继续试播')
     if (this.phase === 'live' && this.current?.saved) this.begin(this.current, this.current.saved)
   }

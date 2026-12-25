@@ -319,7 +319,7 @@ class AgentSimulation extends BaseSimulation {
     if (!line || this.manual || this.thinking || this.prepared || this.wakeAt !== null ||
         line.considered || line.waitAfter || this.time < this.notBefore) return
     // At most one speculative turn per substantial line. Never poll the model in a loop.
-    if (this.speechRemaining < 3000 || this.time - line.start < 1000) return
+    if ((line.track && !line.visible) || this.speechRemaining < 3000 || this.time - line.start < 1000) return
     line.considered = true
     if ((this.decide && !this.failed) || (!this.queue.length && line.step && !this.memory)) {
       this.think('准备下一段', true)
@@ -758,8 +758,7 @@ class AgentSimulation extends BaseSimulation {
     }
     const turn = this.current
     if (turn) {
-      super.finish(reason)
-      const entry = this.history.at(-1)
+      const entry = super.finish(reason)
       Object.assign(entry, { reason, step: turn.step, manual: this.manual, authors: turn.authors })
       for (const author of turn.authors) {
         for (const row of this.audience.get(author).rows) {
@@ -791,6 +790,10 @@ class AgentSimulation extends BaseSimulation {
       }
     }
     if (this.manual || this.thinking || reason === '停止发言') return
+    if (reason === '语音中断') {
+      this.park('语音中断，已保留待答')
+      return
+    }
     if (completed && this.prepared && this.phase === 'live') {
       const { text, step, replies, receipt, timing, waitAfter, seen } = this.prepared
       this.prepared = null
