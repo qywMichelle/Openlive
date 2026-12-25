@@ -304,7 +304,7 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   #stage:not(.large):has(canvas:not([hidden])) { aspect-ratio:1.4 }
 }
 
-#backdrop { background:white; border:1px solid #dcd6f7; border-radius:8px; padding:4px 6px }
+#cast, #backdrop { background:white; border:1px solid #dcd6f7; border-radius:8px; padding:4px 6px }
 #stage.dusk { container-type:size; isolation:isolate }
 .dusk .room { object-fit:cover }
 .dusk::after {

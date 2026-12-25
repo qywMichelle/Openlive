@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
+from cast import CAST
+
 ROOT = Path.home() / ".cache" / "openlive" / "models"
 QWEN = "Qwen3-TTS-12Hz-1.7B-CustomVoice"
 REVISION = "0c0e3051f131929182e2c023b9537f8b1c68adfe"
@@ -47,6 +49,9 @@ def install(name):
             "avatar.vrm",
             "ffbd8c92a9e67c0a948f69c7a2eec91e5c282c9ae70e9184309fc164d74cbc27",
         )
+    if name == "cast":
+        for key, (_, url, digest) in CAST.items():
+            download(url, f"cast/{key}.vrm", digest)
     if name == "kokoro":
         archive = download(
             KOKORO_URL,
@@ -67,6 +72,6 @@ def install(name):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("models", nargs="+", choices=("avatar", "kokoro", "qwen"))
+    parser.add_argument("models", nargs="+", choices=("avatar", "cast", "kokoro", "qwen"))
     for item in parser.parse_args().models:
         install(item)

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
+import download_models
 import local
 import speech
 from fastapi.testclient import TestClient
@@ -60,6 +61,47 @@ class SpeechTests(unittest.TestCase):
                             else:
                                 self.assertEqual(response.status_code, 404)
                         self.assertEqual(client.get("/framing.mjs").status_code, 404)
+
+    def test_cast_exposes_only_installed_presets_and_preserves_default(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "dist").mkdir()
+            (root / "dist/avatar.js").touch()
+            (root / "cast").mkdir()
+            (root / "avatar.vrm").write_bytes(b"default")
+            (root / "cast/private.vrm").write_bytes(b"private")
+            with patch.object(local, "ROOT", root), patch.object(speech, "MODELS", root):
+                for installed in (False, True):
+                    sample = root / "cast/sample-a.vrm"
+                    if installed:
+                        sample.write_bytes(b"guest")
+                    app = local.create_app(None, None, voice=self.voice, address=ADDRESS)
+                    with TestClient(app, base_url=ORIGIN) as client:
+                        caps = client.get("/api/brain").json()
+                        self.assertTrue(caps["avatar"])
+                        self.assertEqual(client.get("/avatar.vrm").content, b"default")
+                        self.assertEqual(client.get("/cast/private.vrm").status_code, 404)
+                        self.assertEqual(client.get("/cast/sample-c.vrm").status_code, 404)
+                        self.assertEqual(client.get("/cast.py").status_code, 404)
+                        if installed:
+                            self.assertEqual(list(caps["cast"]), ["sample-a"])
+                            self.assertEqual(client.get("/cast/sample-a.vrm").content, b"guest")
+                            sample.unlink()
+                            self.assertEqual(client.get("/cast/sample-a.vrm").status_code, 404)
+                        else:
+                            self.assertNotIn("cast", caps)
+
+    def test_cast_download_is_optional_and_checks_local_files(self):
+        with TemporaryDirectory() as tmp, patch.object(download_models, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            (root / "cast").mkdir()
+            (root / "cast/sample-a.vrm").write_bytes(b"unrelated")
+            with patch.object(download_models, "urlopen") as fetch:
+                with self.assertRaisesRegex(ValueError, "Unexpected local file"):
+                    download_models.install("cast")
+                fetch.assert_not_called()
+            self.assertFalse((root / "avatar.vrm").exists())
+            self.assertEqual((root / "cast/sample-a.vrm").read_bytes(), b"unrelated")
 
     def test_input_limits(self):
         for data in [

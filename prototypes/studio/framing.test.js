@@ -28,3 +28,13 @@ test('preview antialiasing and large screen pixel budget', async () => {
     assert.ok(w * h * framing(w, h, 3).scale ** 2 <= 2200001)
   }
 })
+
+test('resting arms point down on both VRM skeleton orientations', async () => {
+  const { restingArms } = await import('./framing.mjs')
+  for (const version of ['0', '1']) {
+    const { left, right } = restingArms(version)
+    const leftX = version === '0' ? -1 : 1
+    assert.ok(leftX * Math.sin(left) < -.95)
+    assert.ok(-leftX * Math.sin(right) < -.95)
+  }
+})

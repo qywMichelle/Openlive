@@ -49,6 +49,9 @@ let mediaRequested = false, VoiceOutput, output, unmount
 const audioOn = byId('audioOn')
 const rate = byId('rate')
 const avatarFile = byId('avatarFile')
+const cast = byId('cast')
+let currentAvatar = ''
+cast.onchange = () => loadAvatar(cast.value)
 
 async function setupMedia(info) {
   mediaRequested = true
@@ -57,6 +60,11 @@ async function setupMedia(info) {
   audioOn.disabled = true
   if ('avatar' in info) {
     byId('pickAvatar').hidden = false
+    if (info.avatar) cast.add(new Option('小麦 · B', './avatar.vrm'))
+    for (const [key, label] of Object.entries(info.cast || {})) {
+      cast.add(new Option(label, './cast/' + encodeURIComponent(key) + '.vrm'))
+    }
+    cast.hidden = !info.cast
     if (info.avatar) loadAvatar('./avatar.vrm')
   }
   try {
@@ -82,6 +90,7 @@ function changeBackdrop() {
 backdrop.onchange = changeBackdrop
 
 async function loadAvatar(url) {
+  cast.disabled = true
   byId('pickAvatar').disabled = true
   setText('avatarState', '加载形象中…')
   const previous = byId('avatarCanvas')
@@ -97,10 +106,14 @@ async function loadAvatar(url) {
       backdrop.hidden = false
       changeBackdrop()
     }
+    currentAvatar = url.startsWith('blob:') ? '' : url
+    cast.options[0].textContent = currentAvatar ? '选择形象' : '本地 VRM'
     setText('avatarState', '3D 已就绪')
   } catch {
     setText('avatarState', '形象加载失败')
   } finally {
+    cast.value = currentAvatar
+    cast.disabled = false
     byId('pickAvatar').disabled = false
     if (url.startsWith('blob:')) URL.revokeObjectURL(url)
   }

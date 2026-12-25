@@ -12,6 +12,7 @@ import research
 import speech
 import uvicorn
 import worker
+from cast import CAST
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
@@ -54,6 +55,23 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
         model = speech.MODELS / "avatar.vrm"
         if bundle.is_file():
             media["avatar"] = model.is_file()
+
+            cast = {
+                key: label
+                for key, (label, _, _) in CAST.items()
+                if (speech.MODELS / "cast" / f"{key}.vrm").is_file()
+            }
+            if cast:
+                media["cast"] = cast
+
+            @app.get("/cast/{key}.vrm")
+            async def cast_model(key: str):
+                if key not in cast:
+                    raise HTTPException(404)
+                path = speech.MODELS / "cast" / f"{key}.vrm"
+                if not path.is_file():
+                    raise HTTPException(404)
+                return FileResponse(path, media_type="model/gltf-binary")
 
             @app.get("/avatar.js")
             async def avatar_script():

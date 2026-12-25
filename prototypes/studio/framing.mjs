@@ -9,3 +9,9 @@ export function framing(width, height, dpr) {
     scale: Math.min(2, Math.max(1.5, dpr), Math.sqrt(2200000 / (width * height))),
   }
 }
+
+// rotateVRM0 flips the scene, but the normalized T-pose still has opposite arm axes.
+export function restingArms(metaVersion) {
+  const left = metaVersion === '0' ? 1.32 : -1.32
+  return { left, right: -left }
+}

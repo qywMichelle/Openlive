@@ -34,7 +34,7 @@
 </div></header>
 <main class="wrap">
   <div class="heading">
-    <h1>模拟直播间 <small>v0.7.1</small></h1>
+    <h1>模拟直播间 <small>v0.7.2</small></h1>
     <label class="selector"><svg><use href="#layers"/></svg>
       <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
     </label>
@@ -64,6 +64,9 @@
         <label class="switch"><input type="checkbox" id="audioOn" checked><span id="voiceName"></span></label>
         <span id="audioState" role="status"></span>
         <span id="avatarState"></span>
+        <select id="cast" aria-label="主播形象" autocomplete="off" hidden>
+          <option value="" disabled selected>选择形象</option>
+        </select>
         <select id="backdrop" aria-label="直播间布景" autocomplete="off" hidden>
           <option value="dusk">暮色电台</option>
           <option value="classic">经典星空</option>

@@ -1,4 +1,4 @@
-# OpenLive Agent v0.7.1 · Studio 本地数字人试播
+# OpenLive Agent v0.7.2 · Studio 本地数字人试播
 
 本版让小麦用中文口播，3D 形象会眨眼、呼吸，随播放音量开合嘴巴。先用离线 Agent 即可试播，
 无需密钥。直接打开 index.html 或导出的单页仍可使用字幕版。所有模式都不推流，商品和价格均为虚构。
@@ -33,6 +33,29 @@ npm run build
   首句起播前合成失败会切换字幕。中途断流保留完整播出的分句和待答编号，本场后续改用字幕。人工发言不会自动重播。
 - 使用本地语音时只有显式添加 --deepseek 才会启用下文的 DeepSeek 配置。未加该参数时决策和联网检索接口关闭。
   旧的 python3 local.py 启动方式仍使用 8111 和原有密钥流程。
+
+## 可选的主播形象
+
+不需要 Blender。完成首次运行的依赖安装后，停止旧服务，在 prototypes/studio 执行以下命令。
+已有 v0.7.1 环境也需要重新构建。选配包约 55 MiB，写入 ~/.cache/openlive/models/cast，保留默认 avatar.vrm。
+
+```sh
+npm run build
+.venv/bin/python download_models.py cast
+.venv/bin/python local.py --voice kokoro
+```
+
+在画面下方的「主播形象」选择短发 A、运动 C 或长发 Twist。默认小麦 B 仍由 `download_models.py avatar` 安装。
+也可直接「加载 VRM」。切换只更换外观，保留声音、主播名和布景。换模期间旧形象继续显示，失败时保留原选择。
+服务启动时读取选配清单，下载后需重启服务和刷新网页。无选配模型时隐藏下拉菜单。
+
+- [A](https://hub.vroid.com/en/characters/2843975675147313744/models/5644550979324015604) 和
+  [C](https://hub.vroid.com/en/characters/1248981995540129234/models/8640547963669442173) 为 VRoid Project 的样例。
+  采用 [virtual-avatar-sdk 公开副本](https://github.com/hirokazuniimoto/virtual-avatar-sdk/tree/114d4336e0ac36bf9c2297b0a93ad7604b13704b/assets/avatars)，
+  适用 [pixiv 样例条款](https://vroid.pixiv.help/hc/en-us/articles/4402394424089-VRoidPreset-A-Z) 和文件内条件。
+- [Twist](https://github.com/vrm-c/vrm-specification/tree/94e82dd346fa6cf0337c4421728640e5252dd38e/samples/VRM1_Constraint_Twist_Sample)
+  © 2022 pixiv Inc.，适用 [VRM Public License 1.0](https://vrm.dev/en/licenses/1.0/) 及文件内设置。
+  三个文件的固定版本与 SHA-256 见 cast.py。仅从本机加载通过下载脚本取得的可信模型，不要在缓存中放置同名替代文件。
 
 ## 可选的 Qwen 中文音色
 

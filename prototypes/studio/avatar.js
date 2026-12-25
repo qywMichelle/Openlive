@@ -1,6 +1,6 @@
 // Built locally with npm run build. Only the player supplies volume; the avatar never starts audio.
 import * as THREE from 'three'
-import { framing } from './framing.mjs'
+import { framing, restingArms } from './framing.mjs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
 
@@ -41,16 +41,19 @@ export async function mountAvatar(canvas, url, getLevel) {
     const head = bone('head')
     const chest = bone('chest') || bone('spine')
     // VRM's normalized skeleton starts in a T-pose. Rest both arms beside the torso.
-    bone('leftUpperArm').rotation.z = -1.32
-    bone('rightUpperArm').rotation.z = 1.32
+    const { left, right } = restingArms(vrm.meta.metaVersion)
+    bone('leftUpperArm').rotation.z = left
+    bone('rightUpperArm').rotation.z = right
     bone('leftLowerArm').rotation.y = -.32
     bone('rightLowerArm').rotation.y = .32
     const scene = new THREE.Scene()
-    const key = new THREE.DirectionalLight(0xffe0cd, 2.05)
+    // Legacy VRoid materials tend to clip pale skin under the studio key light.
+    const intensity = vrm.meta.metaVersion === '0' ? .76 : 1
+    const key = new THREE.DirectionalLight(0xffe0cd, 2.05 * intensity)
     key.position.set(-2.1, 2, 3)
-    const edge = new THREE.DirectionalLight(0x95caff, 1.08)
+    const edge = new THREE.DirectionalLight(0x95caff, 1.08 * intensity)
     edge.position.set(2.5, 1, -2)
-    scene.add(vrm.scene, key, edge, new THREE.HemisphereLight(0xe7eeff, 0xffd3e8, 1.6))
+    scene.add(vrm.scene, key, edge, new THREE.HemisphereLight(0xe7eeff, 0xffd3e8, 1.6 * intensity))
     // A soft sky reflection on grazing angles. Respect authored rims and outlines.
     for (const material of vrm.materials || []) {
       // Linear-only VRM textures shimmer when hair and fabric shrink on screen.
@@ -72,6 +75,11 @@ export async function mountAvatar(canvas, url, getLevel) {
     if (!(height > 0)) throw new Error('Invalid VRM skeleton')
     const camera = new THREE.PerspectiveCamera(24, 1, height * .05, height * 8)
     camera.position.set(face.x, face.y, face.z + height * 2.79)
+    // A lens at eye height keeps the gaze level even when the portrait crop moves down.
+    const lens = new THREE.Object3D()
+    lens.position.copy(camera.position)
+    lens.position.y += height * .12
+    if (vrm.lookAt) vrm.lookAt.target = lens
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
     function resize() {
       const { clientWidth: w, clientHeight: h } = canvas
@@ -87,6 +95,9 @@ export async function mountAvatar(canvas, url, getLevel) {
     observer = new ResizeObserver(resize)
     observer.observe(canvas)
 
+    const happy = vrm.expressionManager?.getExpression('happy')
+    const canSmile = happy && !happy.isBinary &&
+      happy.overrideMouth !== 'block' && happy.overrideBlink !== 'block'
     let last = performance.now()
     let time = 0, blinkAt = 2.3, mouth = 0, speech = 0
     function animate(now) {
@@ -101,6 +112,7 @@ export async function mountAvatar(canvas, url, getLevel) {
       vrm.expressionManager?.setValue('aa', mouth < .015 ? 0 : mouth)
       // Slow envelope for emphasis so syllables never shake the whole head.
       speech = THREE.MathUtils.damp(speech, mouth, 4, delta)
+      if (canSmile) happy.weight = (.06 + .12 * speech) * (1 - blink)
       const breath = Math.sin(time * 1.55)
       const sway = Math.sin(time * .68)
       chest.rotation.set(-.019 * breath, -.085 + .035 * sway, .014 * sway)
