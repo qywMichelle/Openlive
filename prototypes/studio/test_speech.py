@@ -3,6 +3,8 @@
 import base64
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import local
@@ -34,6 +36,30 @@ class SpeechTests(unittest.TestCase):
             response = self.client.post("/api/speech", json={"text": "你好"}, headers=header)
             self.assertEqual(response.status_code, 403)
         self.synth.assert_not_called()
+
+    def test_studio_scenery_is_local_to_the_avatar_bundle(self):
+        assets = {"dusk.webp": "image/webp", "microphone.svg": "image/svg+xml"}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in assets:
+                (root / name).write_bytes((local.ROOT / name).read_bytes())
+            with patch.object(local, "ROOT", root):
+                for built in [False, True]:
+                    if built:
+                        (root / "dist").mkdir()
+                        (root / "dist/avatar.js").touch()
+                    app = local.create_app(None, None, voice=self.voice, address=ADDRESS)
+                    with TestClient(app, base_url=ORIGIN) as client:
+                        for name, mime in assets.items():
+                            response = client.get("/" + name)
+                            if built:
+                                self.assertEqual(response.headers["content-type"], mime)
+                                self.assertEqual(response.content, (root / name).read_bytes())
+                                (root / name).unlink()
+                                self.assertEqual(client.get("/" + name).status_code, 404)
+                            else:
+                                self.assertEqual(response.status_code, 404)
+                        self.assertEqual(client.get("/framing.mjs").status_code, 404)
 
     def test_input_limits(self):
         for data in [

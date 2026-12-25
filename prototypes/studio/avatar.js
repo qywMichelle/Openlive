@@ -1,5 +1,6 @@
 // Built locally with npm run build. Only the player supplies volume; the avatar never starts audio.
 import * as THREE from 'three'
+import { framing } from './framing.mjs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
 
@@ -45,22 +46,41 @@ export async function mountAvatar(canvas, url, getLevel) {
     bone('leftLowerArm').rotation.y = -.32
     bone('rightLowerArm').rotation.y = .32
     const scene = new THREE.Scene()
-    const key = new THREE.DirectionalLight(0xfff4ee, 1.6)
-    key.position.set(1, 2, 3)
-    scene.add(vrm.scene, key, new THREE.HemisphereLight(0xfffbff, 0xd8d8ff, 1.5))
+    const key = new THREE.DirectionalLight(0xffe0cd, 2.05)
+    key.position.set(-2.1, 2, 3)
+    const edge = new THREE.DirectionalLight(0x95caff, 1.08)
+    edge.position.set(2.5, 1, -2)
+    scene.add(vrm.scene, key, edge, new THREE.HemisphereLight(0xe7eeff, 0xffd3e8, 1.6))
+    // A soft sky reflection on grazing angles. Respect authored rims and outlines.
+    for (const material of vrm.materials || []) {
+      // Linear-only VRM textures shimmer when hair and fabric shrink on screen.
+      for (const map of [material.map, material.shadeMultiplyTexture]) {
+        if (!map || map.isCompressedTexture || map.minFilter !== THREE.LinearFilter) continue
+        map.generateMipmaps = true
+        map.minFilter = THREE.LinearMipmapLinearFilter
+        map.needsUpdate = true
+      }
+      if (!material.isMToonMaterial || material.isOutline || material.rimMultiplyTexture ||
+          material.parametricRimColorFactor.getHex() !== 0) continue
+      material.parametricRimColorFactor.set(0x5d73b7)
+      material.parametricRimFresnelPowerFactor = 3.6
+      material.rimLightingMixFactor = .25
+    }
     // Frame relative to the skeleton instead of the asset's units or accessories.
     const face = head.getWorldPosition(new THREE.Vector3())
     const height = face.y - bone('hips').getWorldPosition(new THREE.Vector3()).y
     if (!(height > 0)) throw new Error('Invalid VRM skeleton')
     const camera = new THREE.PerspectiveCamera(24, 1, height * .05, height * 8)
-    camera.position.set(face.x, face.y - height * .025, face.z + height * 2.85)
+    camera.position.set(face.x, face.y, face.z + height * 2.79)
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     function resize() {
-      const { clientWidth: width, clientHeight: height } = canvas
-      if (!width || !height) return
-      renderer.setSize(width, height, false)
-      camera.aspect = width / height
+      const { clientWidth: w, clientHeight: h } = canvas
+      if (!w || !h) return
+      const { scale, zoom, drop } = framing(w, h, devicePixelRatio)
+      renderer.setDrawingBufferSize(w, h, scale)
+      camera.aspect = w / h
+      camera.zoom = zoom
+      camera.position.y = face.y - height * drop
       camera.updateProjectionMatrix()
     }
     resize()
@@ -68,7 +88,7 @@ export async function mountAvatar(canvas, url, getLevel) {
     observer.observe(canvas)
 
     let last = performance.now()
-    let time = 0, blinkAt = 2.3, mouth = 0
+    let time = 0, blinkAt = 2.3, mouth = 0, speech = 0
     function animate(now) {
       const delta = THREE.MathUtils.clamp((now - last) / 1000, 0, .08)
       last = now
@@ -79,9 +99,13 @@ export async function mountAvatar(canvas, url, getLevel) {
       const blink = Math.max(0, 1 - Math.abs(time - blinkAt - .09) / .09)
       vrm.expressionManager?.setValue('blink', blink)
       vrm.expressionManager?.setValue('aa', mouth < .015 ? 0 : mouth)
-      chest.rotation.x = -.02 * Math.sin(time * 1.55)
-      head.rotation.set(.018 * Math.sin(time * 1.55) + mouth * .035,
-        .048 * Math.sin(time * .68), .027 * Math.sin(time * .92))
+      // Slow envelope for emphasis so syllables never shake the whole head.
+      speech = THREE.MathUtils.damp(speech, mouth, 4, delta)
+      const breath = Math.sin(time * 1.55)
+      const sway = Math.sin(time * .68)
+      chest.rotation.set(-.019 * breath, -.085 + .035 * sway, .014 * sway)
+      head.rotation.set(.018 * breath + speech * (.025 + .046 * Math.sin(time * 4.2)),
+        .085 + .032 * Math.sin(time * .91), .025 + .035 * Math.sin(time * .82))
       vrm.update(delta)
       renderer.render(scene, camera)
       frame = requestAnimationFrame(animate)

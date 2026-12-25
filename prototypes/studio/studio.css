@@ -297,9 +297,35 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
 #avatarState { margin-left:auto }
 #pickAvatar { color:var(--violet); border:1px solid #dcd6f7; padding:4px 9px; border-radius:8px; background:white }
 #media .warning { color:#9a4312 }
-#stage:has(canvas:not([hidden])) #subtitle { bottom:3%; padding:6px 12px; font-size:clamp(12px,1.25vw,16px) }
+#stage:not(.dusk):has(canvas:not([hidden])) #subtitle { bottom:3%; padding:6px 12px; font-size:clamp(12px,1.25vw,16px) }
 @media(max-width:600px) {
   #media { gap:6px 9px; padding:8px 10px; font-size:12px }
   #avatarState { margin-left:0 }
-  #stage:has(canvas:not([hidden])) { aspect-ratio:1.4 }
+  #stage:not(.large):has(canvas:not([hidden])) { aspect-ratio:1.4 }
+}
+
+#backdrop { background:white; border:1px solid #dcd6f7; border-radius:8px; padding:4px 6px }
+#stage.dusk { container-type:size; isolation:isolate }
+.dusk .room { object-fit:cover }
+.dusk::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(0deg,#100f28ad,transparent 26%),
+    url("microphone.svg") right bottom / min(32%,59cqh) auto no-repeat,
+    radial-gradient(ellipse,#160d3100 55%,#1b123429);
+}
+.dusk .overlay, .dusk #subtitle { z-index:1 }
+.dusk .badge, .dusk #zoom { background:#11142c88; box-shadow:inset 0 0 0 1px #ffffff26; border-radius:18px }
+#stage.dusk #subtitle {
+  bottom:5%; padding:0; font-size:clamp(13px,min(2.65cqw,5.3cqh),40px); font-weight:700;
+  line-height:1.4; background:none; text-shadow:0 2px 5px #101024,0 0 12px #101024;
+  -webkit-text-stroke:.13em #16142bc9; paint-order:stroke fill;
+}
+.dusk #subtitle svg { display:none }
+@container (aspect-ratio < 1) {
+  .dusk .room { object-position:77% center }
+  .dusk::after {
+    background-size:100% 100%, 48% auto, 100% 100%;
+    background-position:center, right 0 bottom 16cqh, center;
+  }
+  #stage.dusk #subtitle { font-size:clamp(15px,4.8cqw,32px) }
 }

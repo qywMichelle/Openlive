@@ -67,6 +67,20 @@ async function setupMedia(info) {
   render()
 }
 
+const backdrop = byId('backdrop')
+function changeBackdrop() {
+  const dusk = backdrop.value === 'dusk'
+  const room = stage.querySelector('.room')
+  room.onerror = dusk ? () => {
+    backdrop.value = 'classic'
+    changeBackdrop()
+  } : null
+  room.src = dusk ? 'dusk.webp' : 'room.svg#backdrop'
+  room.alt = ''
+  stage.classList.toggle('dusk', dusk)
+}
+backdrop.onchange = changeBackdrop
+
 async function loadAvatar(url) {
   byId('pickAvatar').disabled = true
   setText('avatarState', '加载形象中…')
@@ -79,9 +93,10 @@ async function loadAvatar(url) {
     unmount = release
     previous.replaceWith(canvas)
     canvas.hidden = false
-    const room = stage.querySelector('.room')
-    room.src = 'room.svg#backdrop'
-    room.alt = ''
+    if (backdrop.hidden) {
+      backdrop.hidden = false
+      changeBackdrop()
+    }
     setText('avatarState', '3D 已就绪')
   } catch {
     setText('avatarState', '形象加载失败')

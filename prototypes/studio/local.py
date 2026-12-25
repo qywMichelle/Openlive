@@ -59,6 +59,18 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
             async def avatar_script():
                 return FileResponse(bundle)
 
+            @app.get("/dusk.webp")
+            async def backdrop():
+                if not (ROOT / "dusk.webp").is_file():
+                    raise HTTPException(404)
+                return FileResponse(ROOT / "dusk.webp", media_type="image/webp")
+
+            @app.get("/microphone.svg")
+            async def microphone():
+                if not (ROOT / "microphone.svg").is_file():
+                    raise HTTPException(404)
+                return FileResponse(ROOT / "microphone.svg", media_type="image/svg+xml")
+
             @app.get("/avatar.vrm")
             async def avatar_model():
                 if not model.is_file():
