@@ -75,8 +75,9 @@ class AgentSimulation extends BaseSimulation {
     this.failureReason = ''
     this.onlinePlan = null
     this.metrics = { answered: 0, handled: 0, dismissed: 0, duplicates: 0,
-      requests: 0, cancelled: 0, errors: 0, recoveries: 0 }
-    this.replyDelay = 0
+      requests: 0, modelResponses: 0, cancelled: 0, errors: 0, recoveries: 0 }
+    this.replyDelay = { queue: 0, decision: 0, readyWait: 0, playback: 0 }
+    this.modelDelay = 0
     this.wallNow = wallNow
     this.wallBefore = 0
     this.plan = []
@@ -104,15 +105,22 @@ class AgentSimulation extends BaseSimulation {
 
   // Aggregate by audience message ID. Do not export authors, chat, notes or model results.
   review() {
-    const { answered, handled, dismissed } = this.metrics
+    const { answered, handled, dismissed, modelResponses } = this.metrics
+    const { queue, decision, readyWait, playback } = this.replyDelay
+    const visible = queue + decision + readyWait
+    const mean = sum => answered ? Math.round(sum / answered) : null
     const total = this.serial
     const pending = total - dismissed - answered - handled
     return { ...this.metrics, total, pending, helperPosts: this.helper?.count || 0,
-      elapsedMs: this.time, firstReplyMs: answered ? Math.round(this.replyDelay / answered) : null,
+      elapsedMs: this.time, queueMs: mean(queue), decisionMs: mean(decision),
+      readyWaitMs: mean(readyWait), firstVisibleMs: mean(visible), playbackMs: mean(playback),
+      firstReplyMs: mean(visible + playback),
+      modelResponseMs: modelResponses ? Math.round(this.modelDelay / modelResponses) : null,
       missRate: total > dismissed ? Math.round(1000 * pending / (total - dismissed)) / 10 : 0 }
   }
 
-  recordReply(messages, status) {
+  // Only the attempt that finished contributes timings. Text posts are visible immediately.
+  recordReply(messages, status, { decisionAt = this.time, readyAt = this.time, start = this.time } = {}) {
     for (const { id, time } of messages) {
       const prior = this.statuses.get(id)
       if (prior && prior !== '已转人工') {
@@ -121,7 +129,10 @@ class AgentSimulation extends BaseSimulation {
       }
       this.statuses.set(id, status)
       this.metrics.answered++
-      this.replyDelay += this.time - time
+      this.replyDelay.queue += decisionAt - time
+      this.replyDelay.decision += readyAt - decisionAt
+      this.replyDelay.readyWait += start - readyAt
+      this.replyDelay.playback += this.time - start
     }
   }
 
@@ -354,7 +365,7 @@ class AgentSimulation extends BaseSimulation {
     const turn = {
       controller: new AbortController(), serial: this.serial, speaking: this.current,
       retry: this.reconnecting, online: !!this.decide && (!this.failed || this.reconnecting),
-      preparing, reason, eligible: input.chat_helper?.eligible || []
+      decisionAt: this.time, preparing, reason, eligible: input.chat_helper?.eligible || []
     }
     this.request = turn
     this.notBefore = this.time + 1000
@@ -363,7 +374,10 @@ class AgentSimulation extends BaseSimulation {
       this.receive(turn, demoDecision(input, this.scene, this.audience))
       return
     }
-    if (this.wallNow) this.wallBefore = this.wallNow() + 1000
+    if (this.wallNow) {
+      turn.sentAt = this.wallNow()
+      this.wallBefore = turn.sentAt + 1000
+    }
     this.metrics.requests++
     this.ask(turn, input)
   }
@@ -382,14 +396,20 @@ class AgentSimulation extends BaseSimulation {
 
   receive(turn, decision) {
     if (this.request !== turn) return
+    const valid = decision && validText(decision.summary, 120) &&
+      Array.isArray(decision.calls) && decision.calls.length > 0 && decision.calls.length <= 6
+    // Measure once on arrival, even when execution is held until resume.
+    if (valid && turn.online && this.wallNow && !turn.saved) {
+      this.modelDelay += this.wallNow() - turn.sentAt
+      this.metrics.modelResponses++
+    }
     if (this.phase === 'paused') {
       turn.saved = { decision }
       return
     }
     this.request = null
     let beforeRetry
-    if (!decision || !validText(decision.summary, 120) ||
-        !Array.isArray(decision.calls) || !decision.calls.length || decision.calls.length > 6) {
+    if (!valid) {
       if (turn.preparing) {
         this.metrics.errors++
         this.log('预备发言未返回有效内容 · 本段结束后重新观察')
@@ -401,6 +421,7 @@ class AgentSimulation extends BaseSimulation {
         this.schedule(500, '离线继续')
         return
       }
+      turn.decisionAt = this.time
       decision = demoDecision(this.observation('切换离线'), this.scene, this.audience)
     } else if (turn.retry) {
       // A valid envelope is not enough: the runtime must also accept an action.
@@ -496,7 +517,7 @@ class AgentSimulation extends BaseSimulation {
     }
   }
 
-  replyInChat(ids, text, reason) {
+  replyInChat(ids, text, reason, decisionAt = this.time) {
     if (!this.helper || this.phase !== 'live' || this.manual || this.time < this.helper.next ||
         !Array.isArray(ids) || !ids.length || ids.length > 20 || !validText(text, 120) ||
         /https?:|www\.|@|[<>]|[0-9]{7}|加微信|私信|退款|下单|库存|保证|发货|赔付|付款|订单/i.test(text)) return false
@@ -511,7 +532,7 @@ class AgentSimulation extends BaseSimulation {
       authors, reply_to: ids.slice(), reason }
     this.chat.push(post)
     this.helper.record(post)
-    this.recordReply(messages, '小助手已答')
+    this.recordReply(messages, '小助手已答', { decisionAt })
     for (const message of messages) {
       const row = this.audience.get(message.author).rows.find(r => r.id === message.id)
       if (row) Object.assign(row, { reply: post.text, completed: true, via: 'chat_helper' })
@@ -577,7 +598,7 @@ class AgentSimulation extends BaseSimulation {
       case 'reply_in_chat': {
         result.name = name
         if (!Array.isArray(ids) || !ids.length || ids.some(id => !turn.eligible.includes(id) || reserved.has(id)) ||
-            !this.replyInChat(ids, text, '主播委派')) {
+            !this.replyInChat(ids, text, '主播委派', turn.decisionAt)) {
           result.detail = '未发送，请核对待答编号和商品库报价'
           context.repeated = true
           return
@@ -660,6 +681,7 @@ class AgentSimulation extends BaseSimulation {
         }
         const replies = this.queue.filter(m => ids.includes(m.id))
         if (replies.length !== ids.length) return
+        const timing = { decisionAt: turn.decisionAt, readyAt: this.time }
         result.detail = step || (ids.length ? '回答弹幕' : '自由讲解')
         if (this.current) {
           if (querying || preambleWait || this.manual || this.prepared) {
@@ -667,11 +689,11 @@ class AgentSimulation extends BaseSimulation {
             return
           }
           result.status = '已安排'
-          this.prepared = { text, step, replies, receipt: result }
+          this.prepared = { text, step, replies, receipt: result, timing }
           return
         }
         result.status = '已开始'
-        this.play(text, step, replies, result)
+        this.play(text, step, replies, result, timing)
         break
       }
       case 'yield_control':
@@ -702,10 +724,10 @@ class AgentSimulation extends BaseSimulation {
     if (result.status === '已拒绝') result.status = '已完成'
   }
 
-  play(text, step, replies, receipt) {
+  play(text, step, replies, receipt, timing = { decisionAt: this.time, readyAt: this.time }) {
     const authors = [...new Set(replies.map(m => m.author))]
     this.current = {
-      replies, step: step || null, reply_to: replies.map(m => m.id), receipt, authors,
+      ...timing, replies, step: step || null, reply_to: replies.map(m => m.id), receipt, authors,
       label: this.manual ? '人工发言' : step || (authors.length ? '回复 ' + authors.join('、') : '讲解'),
       question: replies[0]?.text || null, isReply: !!authors.length
     }
@@ -755,7 +777,7 @@ class AgentSimulation extends BaseSimulation {
       }
       if (completed) {
         entry.reply_to = turn.reply_to.slice()
-        this.recordReply(turn.replies, this.manual ? '人工已答' : '主播已答')
+        this.recordReply(turn.replies, this.manual ? '人工已答' : '主播已答', turn)
         if (this.manual) this.transferred = this.transferred.filter(m => !turn.reply_to.includes(m.id))
         if (!this.manual) {
           this.covered.push(entry.spoken)
@@ -770,11 +792,11 @@ class AgentSimulation extends BaseSimulation {
     }
     if (this.manual || this.thinking || reason === '停止发言') return
     if (completed && this.prepared && this.phase === 'live') {
-      const { text, step, replies, receipt, waitAfter, seen } = this.prepared
+      const { text, step, replies, receipt, timing, waitAfter, seen } = this.prepared
       this.prepared = null
       receipt.status = '已开始'
       this.record(receipt)
-      this.play(text, step, replies, receipt)
+      this.play(text, step, replies, receipt, timing)
       Object.assign(this.current, { waitAfter, seen })
       return
     }

@@ -163,10 +163,18 @@ dialog .primary { width:100% }
 #review, #reviewDialog #refreshReview { color:var(--violet); background:#f3f0ff; border-radius:8px; padding:6px 10px; font-size:13px }
 #progress { margin-left:auto }
 #reviewDialog { width:min(520px,94%); padding:20px }
-#reviewDialog p, #reviewTime, #reviewStats dt { font-size:13px; color:#5b5c70 }
-#reviewStats { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:8px }
-#reviewStats div { background:#f6f7fb; padding:10px; border-radius:9px }
-#reviewStats dd { margin:2px 0 0; font-size:17px; font-weight:600; font-variant-numeric:tabular-nums }
+#reviewDialog p, #reviewTime, #reviewDialog dt { font-size:13px; color:#5b5c70 }
+#reviewDialog dl { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:8px 0 }
+#reviewDialog #reviewStats { grid-template-columns:repeat(4,1fr) }
+#reviewDialog #reviewTiming { grid-template-columns:repeat(4,1fr) }
+#reviewTiming div:nth-child(-n+2) { grid-column:span 2; background:#f3f0ff; color:var(--violet) }
+#reviewDialog p { margin:8px 0; line-height:1.5 }
+@media(max-width:520px) {
+  #reviewDialog dl, #reviewDialog #reviewStats, #reviewDialog #reviewTiming { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #reviewTiming div:nth-child(-n+2) { grid-column:auto }
+}
+#reviewDialog dl div { background:#f6f7fb; padding:7px 9px; border-radius:9px }
+#reviewDialog dd { margin:2px 0 0; font-size:17px; font-weight:600; font-variant-numeric:tabular-nums }
 @media(max-width:580px) {
   .local select { max-width:140px; font-size:12px }
   .brand { font-size:16px }

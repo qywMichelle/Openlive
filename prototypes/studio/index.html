@@ -158,7 +158,13 @@
   <form method="dialog" class="row"><h2 id="reviewTitle">试播复盘</h2><button aria-label="关闭">×</button></form>
   <div class="row"><span id="reviewTime"></span><button id="refreshReview">刷新数据</button></div>
   <dl id="reviewStats"></dl>
-  <p>只统计开播后收到的弹幕。漏答率按未略过的弹幕计算，待答含回复中和转人工的弹幕。首答按模拟时间计算，统计到首次完整回复。</p>
+  <p>待答含回复中和转人工的弹幕。漏答率按未略过的弹幕计算。</p>
+  <h3>平均首答用时 · 模拟时间</h3>
+  <dl id="reviewTiming"></dl>
+  <p>仅统计完整回复。排队含此前的查询和重试。决策完成后，等上一段说完的时间计入候播。文字回复即时显示。</p>
+  <h3>主播模型 · 实际时间</h3>
+  <dl id="reviewModel"></dl>
+  <p>仅统计格式有效的模型响应，含预备发言。即使工具调用被拒，仍计入往返时间。无样本时显示「—」。</p>
   <button class="primary" id="downloadReview">下载统计 JSON（不含原文）</button>
 </dialog>
 <dialog id="guide">

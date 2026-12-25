@@ -427,29 +427,37 @@ byId('reconnect').onclick = () => {
 }
 
 const reviewFields = {
-  total:'观众弹幕', answered:'已回复', pending:'待答', handled:'标记处理', dismissed:'已略过',
-  missRate:'漏答率', firstReplyMs:'平均首答', duplicates:'重复回复', helperPosts:'小助手发言',
-  requests:'主播模型请求', cancelled:'已取消', errors:'请求失败', recoveries:'重连成功', elapsedMs:'模拟时长'
+  reviewStats: {
+    total:'观众弹幕', answered:'已回复', pending:'待答', missRate:'漏答率',
+    handled:'标记处理', dismissed:'已略过', duplicates:'重复回复', helperPosts:'小助手发言'
+  },
+  reviewTiming: {
+    firstVisibleMs:'等到首字', firstReplyMs:'等到答完', queueMs:'排队', decisionMs:'决策',
+    readyWaitMs:'候播', playbackMs:'播放'
+  },
+  reviewModel: {
+    requests:'主播模型请求', modelResponses:'计时样本', modelResponseMs:'平均往返',
+    cancelled:'已取消', errors:'请求失败', recoveries:'重连成功'
+  }
 }
 
 function showReview() {
   const result = sim.review()
-  const snapshot = {}
-  const list = byId('reviewStats')
-  list.replaceChildren()
-  for (const [key, label] of Object.entries(reviewFields)) {
-    const value = Number.isFinite(result[key]) ? result[key] : null
-    snapshot[key] = value
-    let display = value ?? '—'
-    if (value !== null && key === 'missRate') display = value.toFixed(1) + '%'
-    if (value !== null && key === 'firstReplyMs') display = (value / 1000).toFixed(1) + ' 秒'
-    if (key === 'elapsedMs') {
-      setText('reviewTime', label + ' ' + clock(value))
-      continue
+  const snapshot = { elapsedMs: result.elapsedMs }
+  setText('reviewTime', '模拟时长 ' + clock(result.elapsedMs))
+  for (const [id, fields] of Object.entries(reviewFields)) {
+    const list = byId(id)
+    list.replaceChildren()
+    for (const [key, label] of Object.entries(fields)) {
+      const value = Number.isFinite(result[key]) ? result[key] : null
+      snapshot[key] = value
+      let display = value ?? '—'
+      if (value !== null && key === 'missRate') display = value.toFixed(1) + '%'
+      if (value !== null && key.endsWith('Ms')) display = (value / 1000).toFixed(2) + ' 秒'
+      const item = document.createElement('div')
+      item.append(element('dt', '', label), element('dd', '', display))
+      list.append(item)
     }
-    const item = document.createElement('div')
-    item.append(element('dt', '', label), element('dd', '', display))
-    list.append(item)
   }
   byId('downloadReview').onclick = () => {
     const file = new Blob([JSON.stringify(snapshot, null, 2)], { type:'application/json' })
