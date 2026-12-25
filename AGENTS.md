@@ -2,13 +2,19 @@
 
 ## Project Context
 
-OpenLive 是面向自主 AI 主播的模块化开源框架。当前为 Phase 0，只有工程基础和
-`ChatMessage` 契约。下一步是在本地网页用模拟弹幕验证 2D 主播闭环。
+OpenLive 是面向自主 AI 主播的模块化开源框架。Project Owner 确认产品方向、关键技术路线、
+体验、重大成本与范围变更，并最终验收。Main Agent 负责架构提案、任务调度、共享协议与集成。
 
-- 先读 [产品范围](docs/PRODUCT.md)、[架构与边界](docs/ARCHITECTURE.md)，再对照
-  [阶段任务](docs/PHASE1_TASKS.md)、任务说明、相关代码与测试。
-- 当前使用 Python 3.11+、uv、pytest、Ruff 和 Make。后续按需引入 asyncio、
-  FastAPI、React/TypeScript 等，勿假定已有服务或前端。
+## Session Recovery
+
+新 Main Agent 先读本文件和 [STATUS.md](STATUS.md)，不假设能访问旧对话或复用旧 Subagents。
+若快照缺失或与当前分支不符，用 Git、相关任务单和代码重建可核实的进度，标明未知项，勿推断旧任务已完成。
+
+1. 执行 `git status -sb`、`git log -5 --oneline`，核对分支、未提交修改与近期提交。
+   涉及并行任务时再看 `git worktree list` 和相关工作区的状态。
+2. 按任务选读 [运行指南](README.md)、[产品](docs/PRODUCT.md)、[架构](docs/ARCHITECTURE.md)、
+   [路线图](ROADMAP.md) 或相关决策与任务单。只核对相关代码、差异和测试，报告文档偏差。
+3. 简报已完成工作、未完成事项与下一步建议，遵守当前工作模式。计划和历史测试结果不能代替当前验证。
 
 ## Development Rules
 
@@ -19,11 +25,15 @@ OpenLive 是面向自主 AI 主播的模块化开源框架。当前为 Phase 0�
 
 ## Parallel Development Rules
 
+- 简单任务直接处理。按需将独立探索、分析、测试或开发并行委派给动态 Subagents。
+  提供必要上下文、目录、可写路径与验收条件。写入前核对分支和隔离方式，强依赖任务串行。
 - 按 [开发流程](docs/DEVELOPMENT.md) 为每个任务使用独立分支和工作区。
   在 [任务单](docs/templates/task.md) 写明基线 SHA、读写范围与依赖，勿跨模块顺手修改。
 - 共享协议变更先列出受影响的生产者、消费者和迁移方案，与相关负责人协调。
   共享配置、协议和锁文件由指定的一人串行修改。冲突时先协调范围。
 - 只依赖已合并的代码与约定，外部服务和未就绪的模块优先用 Mock。不同对话不共享历史。
+- 子任务简报只列状态、关键发现、变更、验证、风险、集成要求和文件位置。省略无关项、完整日志和重复代码。
+  重要功能安排独立 Reviewer 对照原始需求、实际差异和测试审查。Main Agent 独立复核关键决策与高风险变更。
 
 ## Testing Rules
 
@@ -38,6 +48,15 @@ OpenLive 是面向自主 AI 主播的模块化开源框架。当前为 Phase 0�
 
 ## Completion and Handoff
 
-按 [交接模板](docs/templates/handoff.md) 报告完成功能、变更文件、关键决策、接口与跨模块影响、
+Main Agent 按 [交接模板](docs/templates/handoff.md) 报告完成功能、变更文件、关键决策、接口与跨模块影响、
 实际检查命令与结果、未验证项、风险、后续依赖和人工验收步骤。标出 Owner 最值得阅读的位置与原因。
 独立 [Reviewer](docs/templates/review.md) 默认只读，区分已确认问题和潜在风险。
+
+## Checkpoint
+
+- 阶段完成、并行集成结束、重大架构决策确认、切换会话前、上下文明显过长或 Owner 要求时，
+  Main Agent 复查 Git、相关代码与验证结果，按需覆盖更新 `STATUS.md`，尽量控制在 100 行内。
+- 写清当前目标、进展、未提交修改及所在工作区、验证范围、决策链接、问题与阻塞、下一步和接手提示。
+  不累积历史日志，不为更新状态自动提交或推送。跨工作区交接时指出尚未共享的变更。
+- 仅对已确认且影响长期的技术决定，在 [docs/decisions/](docs/decisions/) 写简短 ADR，
+  包含 Context、Options、Decision、Rationale、Consequences、Status。普通实现细节无需 ADR。
