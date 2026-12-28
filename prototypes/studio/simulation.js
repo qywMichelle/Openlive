@@ -37,6 +37,18 @@ const scenes = [
   }
 ]
 
+// Share the keyboard catalogue, but keep the camera show distinct from ordinary Q&A.
+const keyboardShow = {
+  ...scenes[0], product: 'cloud75',
+  chapters: ['整机亮相', '紧凑配列', '拆看轴体', '大键试按'],
+  script: [
+    '大家好，我是小麦。今天来看云雀七十五。橙色的回车键，配上右上角的银色旋钮，你喜欢这个配色吗？',
+    '从上面看，方向键还在，右边省掉了数字区。桌子小的朋友，可以多给鼠标留点空间。',
+    '把这个键帽取下来，看看底下的红色轴芯。这款用的是静音线性轴，按下去是直上直下的手感。',
+    '再按一下空格键。挑键盘的时候，记得也听听这些大键的声音。回到全景，云雀七十五的模拟价是二百六十九元。'
+  ]
+}
+
 const viewers = ['橘子汽水', '阿远', '薄荷糖', '小林', '星野']
 const autoTimes = [5500, 23800, 48000]
 
@@ -233,4 +245,4 @@ class Simulation {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { Simulation, scenes }
+if (typeof module !== 'undefined') module.exports = { Simulation, scenes, keyboardShow }

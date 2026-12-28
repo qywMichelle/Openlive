@@ -1,6 +1,21 @@
 # OpenLive 当前状态
 
-2026-12-25 · Studio v0.7.2 · 本地试播交接。最近的功能提交为 2499536，交接只更新文档和协作约定。
+2026-12-27 · Studio v0.8 商品专场本地原型，基线 d578d5d。分支 feat/sim-15-product-stage，工作区 .worktrees/sim-15。
+未提交，主检出、OPS-05 和 SIM-14 未合并此变更。未推送。
+
+## 本机交接
+
+- [SIM-15 任务与复现](docs/tasks/sim-15-product-stage.md) 记录商品导出、服务与验收。先看
+  prototypes/studio/product-cues.mjs 的字幕取景规则，再看 product-stage.js 的渲染和局部动画。
+- 虚构云雀 75 专场复用键盘商品库。三维模型的六个部件来自 scripts/build_keyboard.py 和
+  scripts/keyboard_glb.py。Blender 4.5.18 LTS 已正常打开，桌面版导入 GLB 并保存了可编辑工程。
+- 本机 Chrome 验证 OpenLive-3D.html 四段讲解、俯视、轴体、空格键、回到全景，手动切换和暂停恢复。
+  实时语音版 启动OpenLive-商品.command 用 8115。受当前进程权限限制，无法绑定本机端口。
+  TestClient 使用真实模型验证商品、形象、语音和前端资源。下一步在桌面验收实时弹幕语音。
+- Studio 构建通过，Node 139 项、Python 37 项通过，Ruff 与 git diff --check 通过。
+  make check 在下载 iniconfig 时 DNS 失败。已有 Python 环境运行根测试 11 通过，
+  7 项 WebIDE 测试因创建本地监听器权限不足在准备阶段报错。未验证后台 Blender 渲染。
+- 下面为原 v0.7.2 交接，本工作区带商品的用法以 SIM-15 为准。
 
 ## 从新电脑开始
 

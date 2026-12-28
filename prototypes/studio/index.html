@@ -34,7 +34,7 @@
 </div></header>
 <main class="wrap">
   <div class="heading">
-    <h1>模拟直播间 <small>v0.7.2</small></h1>
+    <h1>模拟直播间 <small>v0.8</small></h1>
     <label class="selector"><svg><use href="#layers"/></svg>
       <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
     </label>
@@ -54,11 +54,21 @@
     <section class="card studio" aria-label="模拟主播">
       <div id="stage">
         <img class="room" alt="戴耳机的小麦，坐在夜色中的直播台前" src="room.svg">
+        <div id="productStage" hidden>
+          <canvas id="productCanvas" aria-label="云雀 75 三维模型，可左右拖动旋转"></canvas>
+          <div class="productInfo"><strong>云雀 75</strong> <span id="shotName"></span> <small>模拟价 ¥269</small></div>
+        </div>
         <canvas id="avatarCanvas" aria-label="3D 虚拟主播" hidden></canvas>
         <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
           <button aria-label="放大画面" id="zoom" title="放大画面"><svg><use href="#expand"/></svg></button>
         </div>
         <div id="subtitle"><svg><use href="#wave"/></svg><span></span></div>
+      </div>
+      <div id="shots" role="group" aria-label="商品镜头" hidden>
+        <button data-shot="auto">自动运镜</button><button data-shot="host">主播</button>
+        <button data-shot="wide">全景</button><button data-shot="top">俯视</button>
+        <button data-shot="switch">轴体</button><button data-shot="space">空格键</button>
+        <button data-shot="spin">360° 旋转</button>
       </div>
       <div id="media" hidden>
         <label class="switch"><input type="checkbox" id="audioOn" checked><span id="voiceName"></span></label>

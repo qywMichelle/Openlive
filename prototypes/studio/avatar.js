@@ -6,7 +6,10 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
 
 export async function mountAvatar(canvas, url, getLevel) {
   // VRM files are self-contained. Do not fetch external resources referenced by an imported file.
-  if (new URL(url, document.baseURI).origin !== location.origin) throw new Error('External avatar URL')
+  const embedded = location.protocol === 'file:' && url instanceof Blob
+  if (!embedded && new URL(url, document.baseURI).origin !== location.origin) {
+    throw new Error('External avatar URL')
+  }
   const manager = new THREE.LoadingManager()
   manager.setURLModifier(path => {
     if (path === url || path.startsWith('blob:') || path.startsWith('data:')) return path
@@ -20,7 +23,7 @@ export async function mountAvatar(canvas, url, getLevel) {
     }
     return new VRMLoaderPlugin(parser)
   })
-  const model = await loader.loadAsync(url)
+  const model = embedded ? await loader.parseAsync(await url.arrayBuffer(), '') : await loader.loadAsync(url)
   const vrm = model.userData.vrm
   let renderer, observer, frame
   function dispose() {
@@ -129,3 +132,5 @@ export async function mountAvatar(canvas, url, getLevel) {
     throw error
   }
 }
+
+export { mountProduct } from './product-stage.js'

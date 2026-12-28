@@ -27,6 +27,7 @@ function repetition(text, spoken) {
 }
 
 function defaultGoal(scene) {
+  if (scene.product) return '展示云雀 75 的紧凑配列、静音线性轴和空格键，说明模拟价格。'
   return scene.title === '机械键盘选购指南'
     ? '帮新手挑选第一把机械键盘，结合观众的使用场景和预算给建议。'
     : '带新手冲出第一杯手冲咖啡，根据观众的问题调整讲解。'
@@ -909,8 +910,8 @@ function chooseDemoAction(input, scene) {
   const topic = demos.find(([pattern]) => pattern.test(goal))?.[1] ||
     (keyboard ? '三种连接怎么选' : '如何比较两种水温')
   const extra = cards.find(card => card.title === topic)
-  const plan = [intro, ...(swap.test(goal) ? [next, basics] : [basics, next]), extra.title, wrap]
-  if (focus.test(goal)) plan.splice(1, 0, compare)
+  const plan = scene.product ? scene.chapters.slice() : [intro, ...(swap.test(goal) ? [next, basics] : [basics, next]), extra.title, wrap]
+  if (!scene.product && focus.test(goal)) plan.splice(1, 0, compare)
   const opened = done.length > 0 || input.covered.length > 0
   if (opened && !done.includes(intro)) plan.shift()
   function speak(text, step, reply_to = []) {
@@ -931,7 +932,7 @@ function chooseDemoAction(input, scene) {
   const action = (summary, ...calls) => ({ summary, calls })
   if (input.speaking && input.reason !== '准备下一段') return action('等待当前讲解结束', wait(2))
   if (!input.plan.length || input.reason === '切换离线') {
-    const opening = focus.test(goal)
+    const opening = !scene.product && focus.test(goal)
       ? '大家好，我是小麦！今天先做一次' + compare + '。大家平时最在意哪一点？'
       : scene.script[0]
     const calls = [arrange(plan)]
@@ -1033,7 +1034,7 @@ function chooseDemoAction(input, scene) {
   const step = pending[0]
   const line = step === extra.title ? extra.text : scene.script[scene.chapters.indexOf(step)]
   if (!line) return action('按离线场景重新安排讲解', arrange(plan))
-  if (step === basics && !input.viewers.length) {
+  if (!scene.product && step === basics && !input.viewers.length) {
     const question = keyboard ? '大家更喜欢顺滑一点，还是有段落感？' : '大家平时都用什么滤杯？'
     return action('介绍完' + step + '，留一点时间给观众', speak(line + question, step), wait(4))
   }
