@@ -27,7 +27,7 @@
   <div class="brand"><svg><use href="#logo"/></svg>OpenLive <span>Studio</span></div>
   <label class="local"><i></i><select id="brain" aria-label="主播模式">
     <option value="agent" selected>模拟 Agent · 离线</option>
-    <option value="ai" disabled>DeepSeek · 未连接</option>
+    <option value="ai" disabled>模型 · 未连接</option>
     <option value="mock">固定讲稿</option>
   </select></label>
   <button id="help"><svg><use href="#book"/></svg>使用指南</button>
@@ -46,7 +46,7 @@
   </label>
   <div id="researchOptions" hidden>
     <label class="switch"><input id="smart" type="checkbox" autocomplete="off">智能筛选</label>
-    <span>额外调用 DeepSeek 分析新弹幕，可能产生费用</span>
+    <span>额外调用模型分析新弹幕，可能产生费用</span>
     <label class="switch"><input id="web" type="checkbox" autocomplete="off">联网查百科</label>
     <span>仅用预设关键词查询中文维基百科</span>
   </div>
@@ -87,7 +87,7 @@
       </div>
       <div class="row" id="recovery" hidden>
         <span id="modelStatus" role="status"></span>
-        <button id="reconnect">重连 DeepSeek</button>
+        <button id="reconnect">重连模型</button>
       </div>
       <form id="manual" hidden>
         <p id="request" role="alert"></p>
@@ -186,15 +186,15 @@
   <form method="dialog"><div class="row"><h2>试播指南</h2><button aria-label="关闭">×</button></div>
   <p>试播不会推流。默认使用字幕，本地语音版可开启朗读。刷新会清空记录。开播前可在右上角切换模式。</p>
   <p>模拟 Agent 使用离线规则演示计划调整和记忆，支持键盘和咖啡两个场景。固定讲稿会按顺序讲解并用关键词回复。</p>
-  <p>选择 DeepSeek 后，开播会持续调用模型。目标、弹幕、计划、场次与观众记忆、发言和工具结果等信息会送往开发机和模型服务。使用 Cowork 版时，Cowork 会中转这些信息。请勿输入敏感信息。模型不可用时自动切回离线模拟，可点击「重连 DeepSeek」继续本场试播。重连会再次调用模型。</p>
+  <p>选择模型模式后，开播会持续调用模型。目标、弹幕、计划、场次与观众记忆、发言和工具结果等信息会送往开发机和模型服务。使用 Cowork 版时，Cowork 会中转这些信息。请勿输入敏感信息。模型不可用时自动切回离线模拟，可点击「重连模型」继续本场试播。重连会再次调用模型。</p>
   <h3>本地语音与 3D 形象</h3>
   <p>本地语音服务开启后可在开播前选择朗读，语音模式锁定 1 倍速。文字小助手不朗读。口型跟随音量，字幕按分句时长估算。可从本机加载有使用权的 VRM 文件，刷新后还原。</p>
   <h3>查看直播资料</h3>
   <p>打开「资料」可查看本场模拟商品与检索记录。助理会根据弹幕提前查找本地资料，主播也能主动查询。弹幕编号对应「实时弹幕」中的 # 标记。</p>
-  <p>支持在线助理的服务会在选择 DeepSeek 后显示两个可选开关。「智能筛选」会将新弹幕交给 DeepSeek 额外分析，可能产生费用。「联网查百科」仅用预设公开关键词查询中文维基百科，不发弹幕原文或观众身份。百科内容仅供参考。</p>
+  <p>支持在线助理的服务会在选择模型模式后显示两个可选开关。「智能筛选」会将新弹幕交给模型额外分析，可能产生费用。「联网查百科」仅用预设公开关键词查询中文维基百科，不发弹幕原文或观众身份。百科内容仅供参考。</p>
   <h3>弹幕小助手</h3>
   <p>开播前可以关闭小助手。试着用小林和阿远各发一次「云雀多少钱？」。小助手会在实时弹幕里用文字合并回复，标出昵称和弹幕编号，不打断主播。</p>
-  <p>有资料支持的常见问题等满 10 秒也会尝试补答。主播正在回答或已经备好的问题会留给主播。人工接管时小助手暂停。DeepSeek 可在同一轮决策里安排补答，不另发模型请求。</p>
+  <p>有资料支持的常见问题等满 10 秒也会尝试补答。主播正在回答或已经备好的问题会留给主播。人工接管时小助手暂停。模型可在同一轮决策里安排补答，不另发模型请求。</p>
   <h3>试一次互动</h3>
   <p>选好场景，填写本场目标，点击「开始试播」。在键盘场景中发送「稍后对比两款静音键盘？」。看一看小麦怎样调整计划，点「工具调用」查看执行结果。商品资料为模拟数据。</p>
   <p>可在开播前关闭自动弹幕。开启后会显示候场预览，并在试播期间定时提问。</p>

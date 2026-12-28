@@ -2,6 +2,7 @@ import unittest
 from http.client import IncompleteRead
 from unittest.mock import patch
 
+import llm
 import worker
 
 
@@ -14,7 +15,7 @@ class TransportTests(unittest.TestCase):
         cut = IncompleteRead(b"partial")
         with (
             patch.object(
-                worker, "post", side_effect=[cut, job, cut, cut, {}, KeyboardInterrupt]
+                llm, "post", side_effect=[cut, job, cut, cut, {}, KeyboardInterrupt]
             ) as post,
             patch.object(worker.time, "sleep") as sleep,
             patch("builtins.print") as output,

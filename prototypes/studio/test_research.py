@@ -3,9 +3,9 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+import llm
 import local
 import research
-import worker
 from fastapi.testclient import TestClient
 
 ENDPOINT = "https://rai-offline-service.devops.xiaohongshu.com/qs-offline-1-2/v1/chat/completions"
@@ -27,7 +27,7 @@ class ResearchTests(unittest.TestCase):
     def setUp(self):
         research.encyclopedia.cache_clear()
         self.addCleanup(research.encyclopedia.cache_clear)
-        self.complete = self.enterContext(patch.object(worker, "complete"))
+        self.complete = self.enterContext(patch.object(llm.ChatModel, "complete"))
         self.opener = self.enterContext(patch.object(research.urllib.request, "build_opener"))
         self.client = self.enterContext(
             TestClient(local.create_app(ENDPOINT, "test-only"), base_url=ORIGIN)
@@ -102,7 +102,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(self.query(web=True), result)
         self.complete.assert_not_called()
         self.opener.assert_called_once()
-        self.assertIsInstance(self.opener.call_args.args[0], worker.NoRedirect)
+        self.assertIsInstance(self.opener.call_args.args[0], llm.NoRedirect)
         call.assert_called_once()
         request = call.call_args.args[0]
         host = urlsplit(request.full_url)
@@ -130,7 +130,9 @@ class ResearchTests(unittest.TestCase):
         assistant = research.Assistant()
         batch = research.Batch.model_validate({**BATCH, "web": True, "smart": True})
         with assistant.busy:
-            self.assertEqual(assistant.run(batch, ENDPOINT, "test-only")["suggestions"], [])
+            self.assertEqual(
+                assistant.run(batch, llm.ChatModel.qs(ENDPOINT, "test-only"))["suggestions"], []
+            )
         self.complete.assert_not_called()
         self.opener.assert_not_called()
 

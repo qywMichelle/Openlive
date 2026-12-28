@@ -119,11 +119,11 @@ def studio_html():
         "location.protocol === 'file:' || brain.disabled",
         "location.protocol === 'file:' || !headers['X-Studio-Session'] || brain.disabled",
     )
-    page = page.replace("DeepSeek · 未连接", "DeepSeek · 终端运行 openlive-next")
+    page = page.replace("模型 · 未连接", "模型 · 终端运行 openlive-next")
     page = page.replace(
         "<h3>试一次互动</h3>",
-        "<p>离线模拟可直接开播。需要 DeepSeek 时，在本人 WebIDE 终端运行 "
-        "<code>openlive-next</code>，在打开的新页面选择 DeepSeek Agent。"
+        "<p>离线模拟可直接开播。需要模型时，在本人 WebIDE 终端运行 "
+        "<code>openlive-next</code>，在打开的新页面选择模型模式。"
         "刷新可复用授权，八小时后失效。运行 <code>openlive-next stop</code> 可撤销调试权限。</p>"
         "<h3>试一次互动</h3>",
     )

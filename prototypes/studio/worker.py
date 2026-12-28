@@ -7,10 +7,10 @@ import re
 import sys
 import time
 import urllib.error
-import urllib.request
 from http.client import HTTPException
 
-MODEL = "DeepSeek-V4.1-Flash"
+import llm
+
 PERSONA = (
     "你是中文直播间主持人小麦。只说一段能直接念出来的口语，尽量在四十到七十个字。"
     "根据给出的主题、当前环节、已说内容自然接话。没有观众问题时，围绕当前环节主动讲一个"
@@ -58,38 +58,8 @@ catalog 是模拟商品事实，research 是资料助理按弹幕 ID 预查的�
 {"name":"search","query":"三种连接怎么选"} 查询本场商品库与选购资料，query 为 1 到 60 字。只在需要新资料时查，尽量用具体术语或 ideas 标题。取到结果下一轮再讲，同一问题不反复查，无命中时改用已知资料或提问。"""
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-def post(url, headers, data):
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(data, ensure_ascii=False).encode(),
-        headers={"Content-Type": "application/json", **headers},
-    )
-    with urllib.request.build_opener(NoRedirect()).open(request, timeout=23) as response:
-        return json.loads(response.read(512_000))
-
-
-def complete(cue, endpoint, key, prompt):
-    data = {
-        "model": MODEL,
-        "messages": [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": json.dumps(cue, ensure_ascii=False)},
-        ],
-    }
-    body = post(endpoint, {"api-key": key}, data)
-    text = body["choices"][0]["message"]["content"]
-    if not isinstance(text, str) or not text.strip() or key in text or "<think" in text:
-        raise ValueError("No usable response")
-    return text
-
-
-def generate(cue, endpoint, key):
-    return " ".join(complete(cue, endpoint, key, PERSONA).split())[:180]
+def generate(cue, model):
+    return " ".join(model.complete(cue, PERSONA).split())[:180]
 
 
 CHAT_CONTEXT = """
@@ -101,14 +71,14 @@ chat_helper.eligible 是重复或等待较久的提问编号。有确切资料�
 不确定则保留给主播或转人工。不要为了使用小助手而故意等待。"""
 
 
-def decide(observation, endpoint, key):
+def decide(observation, model):
     live = "viewers" in observation and "room" in observation
     prompt = AGENT + (LIVE_INTERACTION if live else LEGACY_PACING)
     if "catalog" in observation:
         prompt += RESEARCH_CONTEXT
     if observation.get("chat_helper") is not None:
         prompt += CHAT_CONTEXT
-    text = complete(observation, endpoint, key, prompt).strip()
+    text = model.complete(observation, prompt).strip()
     if len(text) > 8192:
         raise ValueError("Decision too large")
     # Some providers wrap JSON in a Markdown code block.
@@ -127,7 +97,8 @@ def decide(observation, endpoint, key):
     # Only the public envelope crosses the relay. Runtime validates each proposed action.
     decision = {"summary": summary.strip(), "calls": calls}
     public = json.dumps(decision, ensure_ascii=False, allow_nan=False)
-    if key in public or "<think" in public.lower() or len(public) > 8192:
+    model.check_public(public)
+    if len(public) > 8192:
         raise ValueError("Unusable decision")
     public.encode("utf-8")
     return decision
@@ -139,26 +110,18 @@ def status(error):
     return type(error).__name__
 
 
-def validate_endpoint(endpoint):
-    if not re.fullmatch(
-        r"https://rai-offline-service\.devops\.xiaohongshu\.com/qs-offline-[\d-]+/v1/chat/completions",
-        endpoint,
-    ):
-        raise ValueError("Expected the QS chat completions endpoint")
-
-
 def serve(base, endpoint, key, cookie):
     if not re.fullmatch(r"https://cowork\.xiaohongshu\.com/s/[\w-]+/", base):
         raise ValueError("Expected an HTTPS Cowork application address")
-    validate_endpoint(endpoint)
-    if not key or not cookie:
+    model = llm.ChatModel.qs(endpoint, key)
+    if not cookie:
         raise ValueError("Missing credentials")
     headers = {"Cookie": cookie, "X-OpenLive": "studio", "X-OpenLive-Agent": "1"}
     print("Worker ready. Ctrl+C stops it.", flush=True)
     errors = 0
     while True:
         try:
-            job = post(base + "api/next", headers, {})
+            job = llm.post(base + "api/next", headers, {})
             if not job:
                 errors = 0
                 continue
@@ -167,9 +130,9 @@ def serve(base, endpoint, key, cookie):
                 raise ValueError("Unexpected job")
             try:
                 if job.get("agent"):
-                    line = json.dumps(decide(job["input"], endpoint, key), ensure_ascii=False)
+                    line = json.dumps(decide(job["input"], model), ensure_ascii=False)
                 else:
-                    line = generate(job["input"], endpoint, key)
+                    line = generate(job["input"], model)
             except (
                 OSError,
                 HTTPException,
@@ -181,7 +144,7 @@ def serve(base, endpoint, key, cookie):
             ) as exc:
                 print("Model unavailable:", status(exc), flush=True)
                 line = None
-            post(base + "api/answer/" + job_id, headers, {"text": line})
+            llm.post(base + "api/answer/" + job_id, headers, {"text": line})
             print("Turn delivered" if line else "Fallback requested", flush=True)
             errors = 0
         except (OSError, HTTPException, ValueError, KeyError, TypeError) as exc:

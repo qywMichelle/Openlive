@@ -27,20 +27,21 @@ function assistant() {
 
 async function refreshBrain() {
   if (location.protocol === 'file:' || brain.disabled) return
-  let online = false, research = false
+  let online = false, research = false, modelName = ''
   try {
     const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
     if (res.ok) {
       const info = await res.json()
       if (info.voice && !mediaRequested) setupMedia(info)
       online = info.online === true && info.agent === true
+      if (typeof info.model === 'string') modelName = info.model
       research = online && info.research === true
     }
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
   researchAvailable = research
   onlineOption.disabled = !online
-  onlineOption.textContent = online ? 'DeepSeek Agent' : 'DeepSeek · 未连接'
+  onlineOption.textContent = online ? (modelName ? '模型 · ' + modelName : '模型 Agent') : '模型 · 未连接'
   if (!online && brain.value === 'ai') brain.value = 'agent'
   render()
 }
@@ -337,7 +338,7 @@ function waiting() {
 
 function hint() {
   if (sim.phase === 'ready') return brain.value === 'ai'
-    ? '开播将持续调用 DeepSeek，请勿输入敏感信息'
+    ? '开播将持续调用模型，请勿输入敏感信息'
     : '开始试播后即可发送弹幕'
   if (sim.phase === 'ended') return sim instanceof AgentSimulation
     ? '可在直播计划查看复盘，重新试播将清空记录'
@@ -442,7 +443,7 @@ function render() {
   brain.classList.toggle('offline', !!offline)
   if (offline) {
     setText('modelStatus', sim.reconnecting
-      ? paused ? '重连已暂停' : current ? '本段结束后重连 DeepSeek' : '正在重连 DeepSeek…'
+      ? paused ? '重连已暂停' : current ? '本段结束后重连模型' : '正在重连模型…'
       : (sim.failureReason || '模型暂不可用') + ' · 已切换至离线模拟')
     byId('reconnect').disabled = !live || sim.manual || sim.reconnecting
   }

@@ -3,34 +3,39 @@ import json
 import unittest
 from unittest.mock import AsyncMock, patch
 
+import llm
 import worker
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from relay.app import Link, app, links
 
+QS = llm.ChatModel.qs(
+    "https://rai-offline-service.devops.xiaohongshu.com/qs-offline-1-2/v1/chat/completions",
+    "sample",
+)
 CUE = {"topic": "咖啡", "segment": "开场", "question": None, "history": []}
 
 
 class ModelTests(unittest.TestCase):
     def test_bounded_reply_and_only_final_content(self):
-        with patch.object(worker, "post") as post:
+        with patch.object(llm, "post") as post:
             post.return_value = {
                 "choices": [{"message": {"content": "你好！", "reasoning_content": "不要显示"}}]
             }
-            self.assertEqual(worker.generate(CUE, "url", "sample"), "你好！")
+            self.assertEqual(worker.generate(CUE, QS), "你好！")
             url, headers, data = post.call_args.args
-            self.assertEqual(url, "url")
+            self.assertEqual(url, QS.url)
             self.assertEqual(headers, {"api-key": "sample"})
             self.assertEqual(data["model"], "DeepSeek-V4.1-Flash")
             self.assertNotIn("sample", str(data))
 
     def test_bad_result(self):
-        with patch.object(worker, "post") as post:
+        with patch.object(llm, "post") as post:
             for text in ["", "  ", None, "<think>hidden", "sample"]:
                 post.return_value = {"choices": [{"message": {"content": text}}]}
                 with self.assertRaises(ValueError):
-                    worker.generate(CUE, "url", "sample")
+                    worker.generate(CUE, QS)
 
 
 class SessionTests(unittest.TestCase):
@@ -129,11 +134,11 @@ LIVE = {
 class DecisionTests(unittest.TestCase):
     def test_only_public_decision(self):
         content = json.dumps({**DECISION, "extra": "not for display"})
-        with patch.object(worker, "post") as post:
+        with patch.object(llm, "post") as post:
             post.return_value = {
                 "choices": [{"message": {"content": content, "reasoning_content": "hidden"}}]
             }
-            self.assertEqual(worker.decide(OBSERVATION, "url", "sample"), DECISION)
+            self.assertEqual(worker.decide(OBSERVATION, QS), DECISION)
             _, headers, data = post.call_args.args
             self.assertEqual(headers, {"api-key": "sample"})
             self.assertEqual(json.loads(data["messages"][1]["content"]), OBSERVATION)
@@ -142,10 +147,10 @@ class DecisionTests(unittest.TestCase):
 
     def test_viewer_tools_only_for_new_runtime(self):
         tool_names = ("update_viewer_memory", "get_viewer_history", "dismiss_messages")
-        with patch.object(worker, "post") as post:
+        with patch.object(llm, "post") as post:
             post.return_value = {"choices": [{"message": {"content": json.dumps(DECISION)}}]}
             for cue in (LIVE, OBSERVATION):
-                worker.decide(cue, "url", "sample")
+                worker.decide(cue, QS)
                 messages = post.call_args.args[2]["messages"]
                 self.assertEqual(json.loads(messages[1]["content"]), cue)
                 for name in tool_names:
@@ -159,7 +164,7 @@ class DecisionTests(unittest.TestCase):
         job = {"agent": True, "id": "a" * 32, "input": OBSERVATION}
         model = {"choices": [{"message": {"content": json.dumps(DECISION)}}]}
         with (
-            patch.object(worker, "post", side_effect=[job, model, {}, KeyboardInterrupt]) as post,
+            patch.object(llm, "post", side_effect=[job, model, {}, KeyboardInterrupt]) as post,
             patch("builtins.print"),
             self.assertRaises(KeyboardInterrupt),
         ):
@@ -172,7 +177,7 @@ class DecisionTests(unittest.TestCase):
         self.assertNotIn("api-key", answer.args[1])
 
     def test_invalid_decisions(self):
-        with patch.object(worker, "post") as post:
+        with patch.object(llm, "post") as post:
             for content in [
                 "台词",
                 "[]",
@@ -184,7 +189,7 @@ class DecisionTests(unittest.TestCase):
             ]:
                 post.return_value = {"choices": [{"message": {"content": content}}]}
                 with self.assertRaises((ValueError, TypeError)):
-                    worker.decide(OBSERVATION, "url", "sample")
+                    worker.decide(OBSERVATION, QS)
 
 
 class AgentRelayTests(unittest.IsolatedAsyncioTestCase):
@@ -268,7 +273,7 @@ class LocalStudioTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 422)
             decide.assert_not_called()
             self.assertEqual(client.post("/api/decide", json=LIVE).json(), DECISION)
-            decide.assert_called_once_with(LIVE, endpoint, "sample")
+            decide.assert_called_once_with(LIVE, llm.ChatModel.qs(endpoint, "sample"))
 
     def test_research_context_and_retired_viewer(self):
         import local
@@ -299,7 +304,7 @@ class LocalStudioTests(unittest.TestCase):
                 base_url=origin,
                 headers={"Origin": origin, "X-OpenLive": "studio"},
             ) as client,
-            patch.object(worker, "post") as post,
+            patch.object(llm, "post") as post,
         ):
             for asset in ("/library.js", "/desk.js"):
                 self.assertEqual(client.get(asset).status_code, 200)
@@ -330,7 +335,7 @@ class LocalStudioTests(unittest.TestCase):
                 base_url=origin,
                 headers={"Origin": origin, "X-OpenLive": "studio"},
             ) as client,
-            patch.object(worker, "post") as post,
+            patch.object(llm, "post") as post,
         ):
             self.assertEqual(client.get("/helper.js").status_code, 200)
             for invalid in [
@@ -372,7 +377,7 @@ class LocalStudioTests(unittest.TestCase):
             decide.assert_not_called()
             response = client.post("/api/decide", json=OBSERVATION, headers=headers)
             self.assertEqual(response.json(), DECISION)
-            decide.assert_called_once_with(OBSERVATION, endpoint, "sample")
+            decide.assert_called_once_with(OBSERVATION, llm.ChatModel.qs(endpoint, "sample"))
 
 
 class LocalReplacementTests(unittest.IsolatedAsyncioTestCase):

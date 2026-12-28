@@ -1,0 +1,116 @@
+"""Server-side Chat Completions adapters. Never take provider settings from a room."""
+
+import json
+import re
+import urllib.request
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+QS_MODEL = "DeepSeek-V4.1-Flash"
+QS_ENDPOINT = re.compile(
+    r"https://rai-offline-service\.devops\.xiaohongshu\.com/qs-offline-[0-9-]+/v1/chat/completions"
+)
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def post(url, headers, data):
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(data, ensure_ascii=False).encode(),
+        headers={"Content-Type": "application/json", **headers},
+    )
+    handlers = [NoRedirect()]
+    if urlsplit(url).hostname in LOOPBACK:
+        handlers.append(urllib.request.ProxyHandler({}))
+    with urllib.request.build_opener(*handlers).open(request, timeout=23) as response:
+        return json.loads(response.read(512_000))
+
+
+def compatible_endpoint(base_url):
+    if not base_url.isascii() or re.search(r"[\s\\@?#\x00-\x1f\x7f]", base_url):
+        raise ValueError("Invalid OPENLIVE_LLM_BASE_URL")
+    try:
+        url = urlsplit(base_url)
+        host = url.hostname
+        port = url.port
+    except ValueError:
+        raise ValueError("Invalid OPENLIVE_LLM_BASE_URL") from None
+    if (
+        not host
+        or port == 0
+        or not re.fullmatch(r"(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?", url.netloc)
+    ):
+        raise ValueError("Invalid OPENLIVE_LLM_BASE_URL")
+    if url.scheme != "https" and not (url.scheme == "http" and host in LOOPBACK):
+        raise ValueError("Use HTTPS or a loopback HTTP service")
+    if url.path.rstrip("/").endswith("/chat/completions"):
+        raise ValueError("Set OPENLIVE_LLM_BASE_URL without /chat/completions")
+    return base_url.rstrip("/") + "/chat/completions"
+
+
+@dataclass(frozen=True)
+class ChatModel:
+    provider: str
+    url: str = field(repr=False)
+    name: str
+    key: str = field(repr=False)
+
+    def __post_init__(self):
+        if (
+            not self.name
+            or self.name != self.name.strip()
+            or len(self.name) > 200
+            or not self.name.isprintable()
+        ):
+            raise ValueError("Invalid model name")
+        if self.key and not re.fullmatch(r"[!-~]+", self.key):
+            raise ValueError("Invalid API key")
+        if self.provider == "qs":
+            if not QS_ENDPOINT.fullmatch(self.url):
+                raise ValueError("Expected the QS chat completions endpoint")
+            if not self.key:
+                raise ValueError("Missing QS API key")
+        elif self.provider == "openai-compatible":
+            endpoint = compatible_endpoint(self.url)
+            if not self.key and urlsplit(endpoint).hostname not in LOOPBACK:
+                raise ValueError("Missing OPENLIVE_LLM_API_KEY")
+        else:
+            raise ValueError("Unknown model provider")
+        self.check_public(self.name)
+
+    @classmethod
+    def qs(cls, endpoint, key, model=QS_MODEL):
+        return cls("qs", endpoint, model, key)
+
+    def check_public(self, text):
+        if (self.key and self.key in text) or "<think" in text.lower():
+            raise ValueError("Unusable model output")
+
+    def complete(self, cue, prompt):
+        if self.provider == "qs":
+            endpoint = self.url
+            headers = {"api-key": self.key}
+        else:
+            endpoint = compatible_endpoint(self.url)
+            headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
+        body = post(
+            endpoint,
+            headers,
+            {
+                "model": self.name,
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": json.dumps(cue, ensure_ascii=False)},
+                ],
+            },
+        )
+        text = body["choices"][0]["message"]["content"]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("No usable response")
+        self.check_public(text)
+        return text

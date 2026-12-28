@@ -2,6 +2,17 @@
 
 2026-12-25 · Studio v0.7.2 · 本地试播交接。最近的功能提交为 2499536，交接只更新文档和协作约定。
 
+## SIM-14 本机开发检查点
+
+- 工作区 .worktrees/sim-14，分支 feat/sim-14-llm-provider，基线 d578d5d。模型接入层、测试和文档未提交，
+  主检出和 OPS-05 的工作区均独立保留。[任务与验证记录](docs/tasks/sim-14-llm-provider.md)。
+- 直接启动语音仍默认离线。通过 `--llm openai-compatible` 或 `--llm qs` 选择模型，
+  配置参考 [Studio 指南](prototypes/studio/README.md#切换主播模型)。兼容模式不读取 QS 密钥。
+  主播和智能筛选共用一个模型。前端通过 /api/brain 的可选 model 字段显示名称。
+- 原 8113 继续运行主检出的版本。本机新入口为主检出上级的 启动OpenLive-LLM.command，使用 8114。
+  模型替身与实际语音、VRM 的进程内联调通过。135 项 JS 和 44 项 Python 测试通过。
+  尚需在允许监听端口和联网的环境复验 8114、根目录 make check 及经授权的真实模型。
+
 ## 从新电脑开始
 
 1. 阅读 [协作约定](AGENTS.md)，运行 `git status -sb` 和 `git log -5 --oneline` 核实检出状态。

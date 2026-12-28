@@ -1,4 +1,4 @@
-"""Single-user loopback Studio with optional local speech and DeepSeek."""
+"""Single-user loopback Studio with optional local speech and model decisions."""
 
 import argparse
 import asyncio
@@ -8,6 +8,7 @@ from http.client import HTTPException as ProtocolError
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
+import llm
 import research
 import speech
 import uvicorn
@@ -24,11 +25,12 @@ PORT = 8111
 ADDRESS = f"{HOST}:{PORT}"
 
 
-def create_app(endpoint, key, *, voice=None, address=ADDRESS):
-    if endpoint is not None:
-        worker.validate_endpoint(endpoint)
-    if endpoint is not None and not key:
-        raise ValueError("Missing API key")
+def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRESS):
+    # Keep the original positional QS/offline entry point for existing launchers.
+    if endpoint is not None or key is not None:
+        if model is not None or not endpoint:
+            raise ValueError("Conflicting model settings")
+        model = llm.ChatModel.qs(endpoint, key)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     busy = asyncio.Lock()
     assistant = research.Assistant()
@@ -48,13 +50,15 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
         return response
 
     media = {}
+    if model is not None:
+        media["model"] = model.name
     if voice:
         media["voice"] = voice.name
         app.post("/api/speech")(voice.speak)
         bundle = ROOT / "dist/avatar.js"
-        model = speech.MODELS / "avatar.vrm"
+        avatar = speech.MODELS / "avatar.vrm"
         if bundle.is_file():
-            media["avatar"] = model.is_file()
+            media["avatar"] = avatar.is_file()
 
             cast = {
                 key: label
@@ -91,18 +95,18 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
 
             @app.get("/avatar.vrm")
             async def avatar_model():
-                if not model.is_file():
+                if not avatar.is_file():
                     raise HTTPException(404)
-                return FileResponse(model, media_type="model/gltf-binary")
+                return FileResponse(avatar, media_type="model/gltf-binary")
 
     @app.get("/api/brain")
     async def status():
-        online = endpoint is not None
+        online = model is not None
         return {"online": online, "agent": online, "research": online, **media}
 
     @app.post("/api/research")
     async def prepare(request: Request):
-        if endpoint is None:
+        if model is None:
             raise HTTPException(404)
         body = bytearray()
         async for chunk in request.stream():
@@ -119,13 +123,13 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
             raise HTTPException(499)
         try:
             async with asyncio.timeout(25):
-                return await asyncio.to_thread(assistant.run, batch, endpoint, key)
+                return await asyncio.to_thread(assistant.run, batch, model)
         except TimeoutError:
             return {"suggestions": [], "notice": "资料助理超时，使用本地资料"}
 
     @app.post("/api/decide")
     async def decide(request: Request):
-        if endpoint is None:
+        if model is None:
             raise HTTPException(404)
         cue = await observation(request)
         # Aborting fetch cannot stop an already running upstream request.
@@ -134,7 +138,7 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
             if await request.is_disconnected():
                 raise HTTPException(499)
             try:
-                return await asyncio.to_thread(worker.decide, cue, endpoint, key)
+                return await asyncio.to_thread(worker.decide, cue, model)
             except HTTPError as error:
                 # Only expose the failure category. Provider bodies and URLs may be private.
                 error.close()
@@ -159,18 +163,54 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
     return app
 
 
-if __name__ == "__main__":
+def configured_model(provider, voice):
+    if provider is None:
+        provider = "offline" if voice else "qs"
+    if provider == "offline":
+        return None
+    if provider == "qs":
+        endpoint = os.environ.get("OPENLIVE_QS_URL", "")
+        if not llm.QS_ENDPOINT.fullmatch(endpoint):
+            raise ValueError("Expected OPENLIVE_QS_URL for QS")
+        key = os.environ.pop("OPENLIVE_API_KEY", "") or getpass.getpass("QS API key: ")
+        return llm.ChatModel.qs(endpoint, key, os.environ.get("OPENLIVE_QS_MODEL", llm.QS_MODEL))
+    return llm.ChatModel(
+        provider,
+        os.environ.get("OPENLIVE_LLM_BASE_URL", ""),
+        os.environ.get("OPENLIVE_LLM_MODEL", ""),
+        os.environ.pop("OPENLIVE_LLM_API_KEY", ""),
+    )
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--voice", choices=("kokoro", "Vivian", "Serena"))
-    parser.add_argument("--deepseek", action="store_true", help="Enable DeepSeek in voice mode")
-    args = parser.parse_args()
-    port = 8113 if args.voice else PORT
-    endpoint = key = voice = None
-    if not args.voice or args.deepseek:
-        endpoint = os.environ["OPENLIVE_QS_URL"]
-        key = os.environ.pop("OPENLIVE_API_KEY", "") or getpass.getpass("DeepSeek API key: ")
+    parser.add_argument(
+        "--port", type=int, help="Loopback port (default 8113 with voice, 8111 without)"
+    )
+    parser.add_argument("--models-dir", type=Path, help="Local avatar and speech model directory")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--llm", choices=("offline", "qs", "openai-compatible"))
+    group.add_argument(
+        "--deepseek", dest="llm", action="store_const", const="qs", help="Alias for --llm qs"
+    )
+    args = parser.parse_args(argv)
+    port = args.port if args.port is not None else (8113 if args.voice else PORT)
+    if not 1 <= port <= 65535:
+        parser.error("Invalid loopback port")
+    try:
+        model = configured_model(args.llm, args.voice)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.models_dir is not None:
+        speech.MODELS = args.models_dir.expanduser().resolve()
+    voice = None
     if args.voice:
         engine = speech.kokoro() if args.voice == "kokoro" else speech.qwen(args.voice)
         voice = speech.Speech(args.voice, engine)
-    server = create_app(endpoint, key, voice=voice, address=f"{HOST}:{port}")
+    server = create_app(model=model, voice=voice, address=f"{HOST}:{port}")
     uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)
+
+
+if __name__ == "__main__":
+    main()
