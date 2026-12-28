@@ -1,12 +1,14 @@
 // Built locally with npm run build. Only the player supplies volume; the avatar never starts audio.
 import * as THREE from 'three'
+import { armPose, mouthPose } from './gestures.mjs'
 import { framing, restingArms } from './framing.mjs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
 
-export async function mountAvatar(canvas, url, getLevel) {
+export async function mountAvatar(canvas, url, getLevel, direction = () => null) {
   // VRM files are self-contained. Do not fetch external resources referenced by an imported file.
-  if (new URL(url, document.baseURI).origin !== location.origin) throw new Error('External avatar URL')
+  const embedded = url instanceof ArrayBuffer
+  if (!embedded && new URL(url, document.baseURI).origin !== location.origin) throw new Error('External avatar URL')
   const manager = new THREE.LoadingManager()
   manager.setURLModifier(path => {
     if (path === url || path.startsWith('blob:') || path.startsWith('data:')) return path
@@ -20,7 +22,7 @@ export async function mountAvatar(canvas, url, getLevel) {
     }
     return new VRMLoaderPlugin(parser)
   })
-  const model = await loader.loadAsync(url)
+  const model = embedded ? await loader.parseAsync(url, '') : await loader.loadAsync(url)
   const vrm = model.userData.vrm
   let renderer, observer, frame
   function dispose() {
@@ -46,6 +48,32 @@ export async function mountAvatar(canvas, url, getLevel) {
     bone('rightUpperArm').rotation.z = right
     bone('leftLowerArm').rotation.y = -.32
     bone('rightLowerArm').rotation.y = .32
+    const axis = new THREE.Vector3(), fore = new THREE.Vector3()
+    const normal = new THREE.Vector3(), bend = new THREE.Vector3(), basis = new THREE.Matrix4()
+    const sides = ['right','left']
+    const fingers = ['Index','Middle','Ring','Little'].flatMap(name =>
+      ['Proximal','Intermediate','Distal'].map(joint => name+joint))
+    const target = new THREE.Quaternion()
+    const euler = new THREE.Euler()
+    function gesture(side, shot, t, weight, blend) {
+      const sign = side === 'right' ? -1 : 1
+      const pose = armPose(side, shot, t, weight)
+      axis.fromArray(pose.upper).normalize().multiplyScalar(sign)
+      fore.fromArray(pose.lower).normalize()
+      normal.crossVectors(fore, axis).normalize()
+      bend.crossVectors(axis, normal)
+      target.setFromRotationMatrix(basis.makeBasis(axis,normal,bend))
+      bone(side+'UpperArm').quaternion.slerp(target,blend)
+      const angle = Math.acos(THREE.MathUtils.clamp(sign * axis.dot(fore),-1,1))
+      target.setFromEuler(euler.set(pose.roll,-sign*angle,0,'YXZ'))
+      bone(side+'LowerArm').quaternion.slerp(target,blend)
+      const hand = bone(side+'Hand')
+      hand.rotation.z = THREE.MathUtils.lerp(hand.rotation.z,pose.wrist,blend)
+      for (const finger of fingers) {
+        const node = bone(side+finger)
+        if (node) node.rotation.z = THREE.MathUtils.lerp(node.rotation.z,-sign*pose.curl,blend)
+      }
+    }
     const scene = new THREE.Scene()
     // Legacy VRoid materials tend to clip pale skin under the studio key light.
     const intensity = vrm.meta.metaVersion === '0' ? .76 : 1
@@ -85,10 +113,11 @@ export async function mountAvatar(canvas, url, getLevel) {
       const { clientWidth: w, clientHeight: h } = canvas
       if (!w || !h) return
       const { scale, zoom, drop } = framing(w, h, devicePixelRatio)
+      const presenting = !!direction()
       renderer.setDrawingBufferSize(w, h, scale)
       camera.aspect = w / h
-      camera.zoom = zoom
-      camera.position.y = face.y - height * drop
+      camera.zoom = presenting ? zoom * .78 : zoom
+      camera.position.y = face.y - height * (presenting ? drop + .16 : drop)
       camera.updateProjectionMatrix()
     }
     resize()
@@ -100,16 +129,43 @@ export async function mountAvatar(canvas, url, getLevel) {
       happy.overrideMouth !== 'block' && happy.overrideBlink !== 'block'
     let last = performance.now()
     let time = 0, blinkAt = 2.3, mouth = 0, speech = 0
+    let presenting = false, lift = 0
     function animate(now) {
       const delta = THREE.MathUtils.clamp((now - last) / 1000, 0, .08)
       last = now
       time += delta
-      const level = THREE.MathUtils.clamp(getLevel() || 0, 0, 1)
+      const cue = direction()
+      if (presenting !== !!cue) {
+        presenting = !!cue
+        resize()
+        if (!cue) {
+          for (const side of sides) {
+            bone(side+'UpperArm').rotation.set(0,0,side==='left' ? left : right)
+            bone(side+'LowerArm').rotation.set(0,side==='left' ? -.32 : .32,0)
+            bone(side+'Hand').rotation.z = 0
+            for (const finger of fingers) {
+              const node = bone(side+finger)
+              if (node) node.rotation.z = 0
+            }
+          }
+          for (const shape of ['oh','ih']) vrm.expressionManager?.setValue(shape,0)
+        }
+      }
+      const level = cue && !cue.speaking ? 0 : THREE.MathUtils.clamp(getLevel() || 0, 0, 1)
       mouth = THREE.MathUtils.damp(mouth, level, level > mouth ? 30 : 22, delta)
       if (time > blinkAt + .18) blinkAt = time + 2.7 + Math.random() * 3
       const blink = Math.max(0, 1 - Math.abs(time - blinkAt - .09) / .09)
       vrm.expressionManager?.setValue('blink', blink)
-      vrm.expressionManager?.setValue('aa', mouth < .015 ? 0 : mouth)
+      const opening = mouth < .015 ? 0 : mouth
+      if (cue) {
+        const shapes = mouthPose(Math.min(1,opening*1.38), cue.low, cue.high)
+        for (const [key, weight] of Object.entries(shapes)) vrm.expressionManager?.setValue(key, weight)
+        if (!cue.paused) lift = THREE.MathUtils.damp(lift, cue.speaking ? .74 + .26*speech : 0, 5, delta)
+        if (!cue.paused && vrm.meta.metaVersion !== '0') {
+          const blend = 1 - Math.exp(-10*delta)
+          for (const side of sides) gesture(side,cue.shot,cue.time,lift,blend)
+        }
+      } else vrm.expressionManager?.setValue('aa', opening)
       // Slow envelope for emphasis so syllables never shake the whole head.
       speech = THREE.MathUtils.damp(speech, mouth, 4, delta)
       if (canSmile) happy.weight = (.06 + .12 * speech) * (1 - blink)

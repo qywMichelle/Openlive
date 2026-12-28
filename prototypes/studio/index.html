@@ -55,11 +55,31 @@
       <div id="stage">
         <img class="room" alt="戴耳机的小麦，坐在夜色中的直播台前" src="room.svg">
         <canvas id="avatarCanvas" aria-label="3D 虚拟主播" hidden></canvas>
+        <canvas id="snowCanvas" width="1600" height="900" aria-label="圣诞雪屋围巾展示" hidden></canvas>
         <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
           <button aria-label="放大画面" id="zoom" title="放大画面"><svg><use href="#expand"/></svg></button>
         </div>
         <div id="subtitle"><svg><use href="#wave"/></svg><span></span></div>
       </div>
+      <div id="snowControls" role="group" aria-label="围巾镜头" hidden>
+        <button id="snowHost" disabled aria-pressed="false">主播加载中</button>
+        <button data-shot="auto">自动运镜</button><button data-shot="wear">试戴</button>
+        <button data-shot="hold">展开</button><button data-shot="model">3D 围法</button>
+        <button data-shot="source">流苏</button><button data-shot="label">标签</button>
+        <small id="snowStatus" role="status"></small>
+      </div>
+      <details id="takes" hidden>
+        <summary>本地口播视频</summary>
+        <p>按下方台词选取带原声的视频。开启语音并使用自动运镜后，视频会替换对应章节。仅本页使用，刷新后清除。</p>
+        <div>
+          <select id="takeChapter" aria-label="口播章节"></select>
+          <input type="file" accept="video/mp4,video/webm,video/quicktime" id="takeFile" hidden>
+          <button id="addTake">选取视频</button>
+          <button id="dropTake">移除</button>
+        </div>
+        <p id="takeScript"></p>
+        <span id="takeNote" role="status"></span>
+      </details>
       <div id="media" hidden>
         <label class="switch"><input type="checkbox" id="audioOn" checked><span id="voiceName"></span></label>
         <span id="audioState" role="status"></span>

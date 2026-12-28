@@ -1,6 +1,7 @@
 // A new track per utterance isolates stale fetch completions and stop-induced ended events.
 export class VoiceOutput {
-  constructor() {
+  constructor(clips = null) {
+    this.clips = clips
     this.context = new AudioContext()
     this.analyser = this.context.createAnalyser()
     this.analyser.fftSize = 1024
@@ -19,6 +20,7 @@ export class VoiceOutput {
   }
 
   play(text) {
+    if (this.clips && !Object.hasOwn(this.clips, text)) return null
     const track = new SpeechTrack(this, text)
     this.active = track
     this.watchContext()
@@ -61,7 +63,7 @@ class SpeechTrack {
 
   async read(text) {
     const signal = this.controller.signal
-    const res = await fetch('./api/speech', {
+    const res = this.output.clips ? new Response(this.output.clips[text]) : await fetch('./api/speech', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio' },
       body: JSON.stringify({ text }), signal: AbortSignal.any([signal, AbortSignal.timeout(180000)])
     })

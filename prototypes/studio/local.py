@@ -24,7 +24,7 @@ PORT = 8111
 ADDRESS = f"{HOST}:{PORT}"
 
 
-def create_app(endpoint, key, *, voice=None, address=ADDRESS):
+def create_app(endpoint, key, *, voice=None, address=ADDRESS, cabin=False):
     if endpoint is not None:
         worker.validate_endpoint(endpoint)
     if endpoint is not None and not key:
@@ -148,6 +148,8 @@ def create_app(endpoint, key, *, voice=None, address=ADDRESS):
 
     @app.get("/")
     async def home():
+        if cabin and voice and (ROOT / "dist/cabin.html").is_file():
+            return FileResponse(ROOT / "dist/cabin.html")
         return FileResponse(ROOT / "index.html")
 
     @app.get("/{name}")
@@ -163,8 +165,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--voice", choices=("kokoro", "Vivian", "Serena"))
     parser.add_argument("--deepseek", action="store_true", help="Enable DeepSeek in voice mode")
+    parser.add_argument(
+        "--cabin", action="store_true", help="Use the local snow scene on port 8116"
+    )
     args = parser.parse_args()
-    port = 8113 if args.voice else PORT
+    if args.cabin and (not args.voice or not (ROOT / "dist/cabin.html").is_file()):
+        parser.error("--cabin requires --voice and a built dist/cabin.html")
+    port = 8116 if args.cabin else 8113 if args.voice else PORT
     endpoint = key = voice = None
     if not args.voice or args.deepseek:
         endpoint = os.environ["OPENLIVE_QS_URL"]
@@ -172,5 +179,5 @@ if __name__ == "__main__":
     if args.voice:
         engine = speech.kokoro() if args.voice == "kokoro" else speech.qwen(args.voice)
         voice = speech.Speech(args.voice, engine)
-    server = create_app(endpoint, key, voice=voice, address=f"{HOST}:{port}")
+    server = create_app(endpoint, key, voice=voice, address=f"{HOST}:{port}", cabin=args.cabin)
     uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)

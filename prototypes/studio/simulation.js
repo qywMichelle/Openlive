@@ -78,6 +78,7 @@ class Simulation {
 
   reply({ author, text }) {
     const match = this.scene.replies.find(([pattern]) => pattern.test(text))
+    if (this.scene.cabin) return match?.[1] || this.scene.fallback
     if (match) return author + '，' + match[1]
     if (/你好|嗨|哈喽|来了|hello|hi\b/i.test(text)) return '欢迎' + author + '，很高兴见到你！今天聊的是' + this.scene.title + '。'
     const excerpt = [...text].slice(0, 14).join('') + ([...text].length > 14 ? '…' : '')
@@ -131,9 +132,9 @@ class Simulation {
     turn.pending = false
     turn.saved = null
     if (this.voice) {
-      turn.track = this.voice.play(turn.letters.join(''))
+      turn.track = this.voice.play(turn.letters.join(''), turn)
       turn.visible = 0
-      this.log('合成语音 · ' + turn.label)
+      this.log((turn.track?.video ? '本地视频 · ' : '合成语音 · ') + turn.label)
     } else this.log('开始发言 · ' + turn.label)
   }
 

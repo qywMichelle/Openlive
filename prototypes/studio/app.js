@@ -1,3 +1,6 @@
+const cabin = globalThis.OpenLiveCabin
+const preview = location.protocol === 'file:' && cabin
+if (cabin) scenes.push(cabin.scene)
 const byId = id => document.getElementById(id)
 const scene = byId('scene'), auto = byId('auto'), feed = byId('feed')
 const text = byId('text'), author = byId('author'), stage = byId('stage')
@@ -13,7 +16,7 @@ const chatHelper = byId('chatHelper')
 let researchAvailable = false
 
 function assistant() {
-  if (!researchAvailable || brain.value !== 'ai' || (!smart.checked && !web.checked)) return null
+  if (scenes[scene.selectedIndex].cabin || !researchAvailable || brain.value !== 'ai' || (!smart.checked && !web.checked)) return null
   const options = { smart: smart.checked, web: web.checked }
   return async (payload, signal) => {
     const response = await fetch('./api/research', {
@@ -32,7 +35,10 @@ async function refreshBrain() {
     const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
     if (res.ok) {
       const info = await res.json()
-      if (info.voice && !mediaRequested) setupMedia(info)
+      if (info.voice && !mediaRequested) {
+        setupMedia(info)
+        if (!info.avatar) cabin?.hostReady(false)
+      }
       online = info.online === true && info.agent === true
       research = online && info.research === true
     }
@@ -68,7 +74,7 @@ async function setupMedia(info) {
     if (info.avatar) loadAvatar('./avatar.vrm')
   }
   try {
-    VoiceOutput = (await import('./voice.mjs')).VoiceOutput
+    VoiceOutput = preview ? cabin.VoiceOutput : (await import('./voice.mjs')).VoiceOutput
   } catch {
     setText('audioState', '无法加载语音组件')
   }
@@ -96,26 +102,28 @@ async function loadAvatar(url) {
   const previous = byId('avatarCanvas')
   const canvas = previous.cloneNode(false)
   try {
-    const { mountAvatar } = await import('./avatar.js')
-    const release = await mountAvatar(canvas, url, () => output?.level() || 0)
+    const { mountAvatar } = cabin || await import('./avatar.js')
+    const release = await mountAvatar(canvas, url, () => output?.level() || 0, () => cabin?.direction(output))
     unmount?.()
     unmount = release
     previous.replaceWith(canvas)
     canvas.hidden = false
-    if (backdrop.hidden) {
+    cabin?.hostReady(true)
+    if (!preview && backdrop.hidden) {
       backdrop.hidden = false
       changeBackdrop()
     }
-    currentAvatar = url.startsWith('blob:') ? '' : url
+    currentAvatar = typeof url !== 'string' || url.startsWith('blob:') ? '' : url
     cast.options[0].textContent = currentAvatar ? '选择形象' : '本地 VRM'
     setText('avatarState', '3D 已就绪')
-  } catch {
+  } catch (err) {
+    if (!unmount) cabin?.hostReady(false,err.message)
     setText('avatarState', '形象加载失败')
   } finally {
     cast.value = currentAvatar
     cast.disabled = false
     byId('pickAvatar').disabled = false
-    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url)
   }
 }
 
@@ -395,15 +403,22 @@ function renderPlan() {
 
 function render() {
   const { phase, chat, current, next } = sim
+  cabin?.update(sim)
+  if (preview) {
+    byId('media').hidden = !sim.scene.cabin
+    setText('voiceName', 'Kokoro · 专场预录')
+  }
+  const recorded = current?.track?.video && !current.track.stopped
   const live = phase === 'live', paused = phase === 'paused'
   const active = live || paused
   audioOn.disabled = active || !VoiceOutput
   if (VoiceOutput) {
-    rate.disabled = active ? !!output : audioOn.checked
+    rate.disabled = active ? !!output : audioOn.checked && (!preview || sim.scene.cabin)
     if (rate.disabled) rate.value = '1'
     const state = sim.voiceFailed ? '语音中断 · 已切换字幕'
       : !(active ? output : audioOn.checked) ? '仅字幕'
-      : paused ? '已暂停' : current?.track ? current.visible ? '播放中' : '正在合成…'
+      : paused ? '已暂停' : recorded ? '本地视频 · 原声' : current?.track ? current.visible ? '播放中' : '正在合成…'
+      : preview ? current ? '本句仅字幕' : '讲稿与常见问答有声 · 自由发言仅字幕'
       : '本地合成 · 1 倍速'
     byId('audioState').classList.toggle('warning', !!sim.voiceFailed)
     setText('audioState', state)
@@ -420,7 +435,7 @@ function render() {
   setText('helperStatus', !chatHelper.checked ? '已关闭' : sim.manual ? '接管中 · 已暂停'
     : !live && !paused && sim.phase !== 'ended' ? '补答漏问和重复提问' : '已发 ' + (sim.helper?.count || 0) + ' 条文字回复')
   byId('research').hidden = !agent
-  byId('researchOptions').hidden = !researchAvailable || brain.value !== 'ai'
+  byId('researchOptions').hidden = !!sim.scene.cabin || !researchAvailable || brain.value !== 'ai'
   smart.disabled = web.disabled = live || paused
   if (!live && !paused && byId('researchOptions').hidden) smart.checked = web.checked = false
   byId('goalRow').hidden = byId('tools').hidden = byId('takeover').hidden = !agent
@@ -459,7 +474,8 @@ function render() {
     else if (sim.thinking) fallback.live = sim.plan.length ? '正在准备下一段…' : '正在制定直播计划…'
     else fallback.live = waiting() ? '正在听大家的提问…' : '准备继续讲解…'
   }
-  const phrase = sim.subtitle || (live && current?.track ? '正在合成语音…' : fallback[phase])
+  if (sim.scene.cabin) fallback.ready = '圣诞雪屋 · 驼色格纹围巾'
+  const phrase = sim.subtitle || (live && recorded ? '视频准备中…' : live && current?.track ? '正在合成语音…' : fallback[phase])
   const excerpt = [...phrase].slice(-30).join('')
   const line = (excerpt === phrase ? '' : '…') + excerpt
   if (subtitle.lastChild.textContent !== line) subtitle.lastChild.textContent = line
@@ -487,7 +503,8 @@ function reset() {
     researchKey = null
   }
   const questions = [...selected.questions]
-  if (!fixed && chatHelper.checked) questions.unshift(selected === scenes[0] ? '云雀多少钱？' : '晨雾多少钱？')
+  if (selected.cabin) questions.push('流苏是什么颜色？', '怎么搭配大衣？')
+  else if (!fixed && chatHelper.checked) questions.unshift(selected === scenes[0] ? '云雀多少钱？' : '晨雾多少钱？')
   if (!fixed && selected === scenes[0]) questions.unshift('稍后对比两款静音键盘？')
   byId('quick').replaceChildren(...questions.map(question => {
     const btn = element('button', '', question)
@@ -501,6 +518,10 @@ function reset() {
 }
 
 scenes.forEach(s => scene.add(new Option(s.title)))
+if (cabin) {
+  scene.selectedIndex = scenes.indexOf(cabin.scene)
+  auto.checked = false
+}
 for (const select of [author, viewer]) {
   viewers.forEach(name => select.add(new Option(name)))
   select.value = '小林'
@@ -578,10 +599,10 @@ start.onclick = () => {
   if (sim.phase === 'ready' || sim.phase === 'ended') {
     if (!goal.value.trim()) goal.value = defaultGoal(sim.scene)
     reset()
-    if (VoiceOutput && audioOn.checked) {
+    if (VoiceOutput && audioOn.checked && (!preview || sim.scene.cabin)) {
       try {
-        output = new VoiceOutput()
-        sim.voice = output
+        output = new VoiceOutput(preview ? cabin.clips : null)
+        sim.voice = sim.scene.cabin ? cabin.bind(output) : output
       } catch {
         sim.voiceFailed = true
       }
@@ -654,6 +675,11 @@ document.onkeydown = event => {
   if (event.key === 'Escape' && stage.classList.contains('large')) byId('zoom').click()
 }
 scene.onchange()
+if (preview) {
+  setupMedia({voice:'kokoro'})
+  if (cabin.avatar) loadAvatar(cabin.avatar)
+  else cabin.hostReady(false)
+}
 refreshBrain()
 setInterval(refreshBrain, 15000)
 setInterval(() => {

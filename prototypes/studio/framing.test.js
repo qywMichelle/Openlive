@@ -38,3 +38,26 @@ test('resting arms point down on both VRM skeleton orientations', async () => {
     assert.ok(-leftX * Math.sin(right) < -.95)
   }
 })
+
+test('speech shapes conserve opening and close on silence', async () => {
+  const { mouthPose } = await import('./gestures.mjs')
+  for (const [lo,hi] of [[0,0],[90,0],[0,90]]) {
+    const {aa,oh,ih} = mouthPose(.83,lo,hi)
+    assert.ok(Math.abs(aa+oh+ih-.83) < 1e-6 && Math.min(aa,oh,ih)>=0)
+    assert.deepEqual(mouthPose(0,lo,hi),{aa:0,oh:0,ih:0})
+  }
+})
+test('presentation moves the product-side wrist with a feasible elbow angle', async () => {
+  const { armPose } = await import('./gestures.mjs')
+  for (const side of ['right','left']) {
+    for (const shot of ['wear','hold','source','model','label']) {
+      for (let i=0; i<200; i++) {
+        const {upper,lower} = armPose(side,shot,i/12,i/200)
+        const dot = upper.reduce((s,v,j)=>s+v*lower[j],0)
+        const elbow = Math.acos(dot/Math.hypot(...upper)/Math.hypot(...lower))
+        assert.ok(elbow > .1 && elbow < 2.58)
+      }
+    }
+  }
+  assert.notDeepEqual(armPose('right','wear',0,1),armPose('right','label',0,1))
+})

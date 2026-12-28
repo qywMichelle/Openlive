@@ -329,3 +329,36 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   }
   #stage.dusk #subtitle { font-size:clamp(15px,4.8cqw,32px) }
 }
+
+/* The snow scene owns only the picture. Studio retains its clock, subtitles and controls. */
+#stage.snow:not(.large) { aspect-ratio:16/9 }
+#stage.snow::after, #stage.snow .room, #stage.snow #avatarCanvas,
+.snow ~ #media :is(#cast,#avatarState,#pickAvatar,#backdrop) { display:none }
+#snowCanvas { position:absolute; width:100%; height:100%; object-fit:contain; inset:0 }
+#snowCanvas.draggable { touch-action:none; cursor:grab }
+#snowCanvas.draggable:active { cursor:grabbing }
+#stage.snow #subtitle { background:#170f0aca; color:#fff; padding:6px 14px; font-size:clamp(12px,1.25vw,18px); text-shadow:none; -webkit-text-stroke:0; bottom:4% }
+#stage.snow #subtitle svg { display:none }
+#stage.snow .overlay { pointer-events:none }
+#stage.snow #zoom { pointer-events:auto }
+#snowControls { padding:9px 14px; gap:4px; display:flex; flex-wrap:wrap; align-items:center; border-bottom:1px solid #ece6db }
+#snowControls button { padding:5px 9px; font-size:13px; border-radius:7px; color:#563731 }
+#snowControls button[aria-pressed=true] { color:#fff; background:#832e33 }
+#snowControls button:hover:not([aria-pressed=true]) { background:#f6ece6 }
+#snowControls small { color:#765b54; margin-left:auto }
+#stage.snow.hosted { container-type:size; background:#17100e }
+#stage.snow.hosted #avatarCanvas {
+  display:block; z-index:1; width:min(48.5cqw,86.222cqh); height:min(56.25cqw,100cqh);
+  inset:50% auto auto calc(50% + min(1.5cqw,2.667cqh)); transform:translateY(-50%);
+}
+#stage.snow .overlay, #stage.snow #subtitle { z-index:2 }
+#snowControls #snowHost { border:1px solid #d9bfae; margin-right:4px }
+#stage.snow.recording #avatarCanvas { display:none }
+#stage.snow .recordedTake { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#17100e; z-index:1; pointer-events:none }
+#takes { font-size:13px; padding:9px 16px; color:#51423d; border-bottom:1px solid #ece6db }
+#takes summary { cursor:pointer; font-weight:600 }
+#takes p { margin:7px 0 }
+#takes div { display:flex; gap:8px; flex-wrap:wrap }
+#takes select, #takes button { padding:4px 9px; border:1px solid #e0cfc1; border-radius:6px; background:#fffbf7 }
+#takes #addTake { background:#832e33; border-color:#832e33; color:white }
+#takes #takeNote { overflow-wrap:anywhere; color:#765b54 }

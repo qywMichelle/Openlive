@@ -1,0 +1,173 @@
+import { scarfView, modelFrame, product, winter, clamp } from './display.js'
+import { snowScene, camera, indexSuffixes } from './scene.mjs'
+import { VoiceOutput } from '../studio/voice.mjs'
+import { mountAvatar } from '../studio/avatar.js'
+import { installTakes } from './takes.mjs'
+import show from './show.json'
+
+// The optional private pack precedes Studio's normal app.js in the local build.
+const { glb, wear, hold, source, clips } = globalThis.snowAssets
+const avatar = globalThis.snowAssets.avatar && Uint8Array.from(
+  atob(globalThis.snowAssets.avatar), ch => ch.charCodeAt(0)
+).buffer
+delete globalThis.snowAssets
+const scene = snowScene(show)
+const stage = document.getElementById('stage')
+const takes = installTakes(scene,stage)
+const canvas = document.getElementById('snowCanvas')
+const controls = document.getElementById('snowControls')
+const status = document.getElementById('snowStatus')
+const screen = canvas.getContext('2d', { alpha:false })
+const plate = document.createElement('canvas')
+plate.width = 1600
+plate.height = 900
+const context = plate.getContext('2d',{alpha:false})
+const host = document.getElementById('snowHost')
+let hosted = false
+function togglePresenter(value) {
+  hosted = value
+  host.setAttribute('aria-pressed',String(value))
+  stage.classList.toggle('hosted',!!active && hosted)
+  paint()
+}
+function hostReady(ok, detail = '') {
+  host.title = ok ? '显示或隐藏 3D 讲解员' : String(detail).slice(0,120)
+  host.disabled = !ok
+  host.textContent = ok ? '动态主播' : '主播不可用'
+  togglePresenter(ok)
+}
+host.onclick = () => togglePresenter(!hosted)
+const spectrum = new Uint8Array(512)
+function direction(output) {
+  if (!hosted || !active) return null
+  const speaking = active.phase === 'live' && !!active.subtitle
+  let low = 0, high = 0
+  if (speaking && output?.active) {
+    output.analyser.getByteFrequencyData(spectrum)
+    const hz = output.context.sampleRate / output.analyser.fftSize
+    for (let i=1; i<spectrum.length && i*hz<3600; i++) {
+      const strength = Math.pow(10,(spectrum[i]-255)/73)
+      if (i*hz < 850) low += strength
+      if (i*hz > 1400) high += strength
+    }
+  }
+  return {shot,time:active.time/1000,paused:active.phase === 'paused',speaking,low,high}
+}
+
+// Keep the presenter in the snowy window, with an uncropped detail shot on the left.
+function composite() {
+  if (!hosted || stage.classList.contains('recording')) return screen.drawImage(plate,0,0)
+  screen.drawImage(photos.wear,1020,0,652,756,824,0,776,900)
+  if (shot === 'wear') screen.drawImage(plate,196,0,824,900,0,0,824,900)
+  else if (shot === 'hold') {
+    screen.fillStyle = '#33231d'
+    screen.fillRect(0,0,824,900)
+    screen.drawImage(plate,0,164,824,464)
+    screen.fillStyle = '#f8e9d4'
+    screen.font = '500 33px sans-serif'
+    screen.fillText('展开看格纹   /   AI 手持展示',56,713)
+  } else if (shot === 'model' && view) {
+    screen.drawImage(plate,388,0,824,900,0,0,824,900)
+  } else {
+    screen.fillStyle = '#f5f5f5'
+    screen.fillRect(0,0,824,900)
+    screen.drawImage(plate,758,0,842,900,0,10,824,880)
+  }
+  screen.fillStyle = '#e4c9a9'
+  screen.fillRect(822,0,4,900)
+}
+const buttons = [...controls.querySelectorAll('[data-shot]')]
+const labels = { wear:'AI 试戴', hold:'AI 手持展示', model:'3D 示意 · 可拖动', source:'商品原图 · 流苏', label:'商品原图 · 标签' }
+let active, view, shot, start, lock = 'auto', yaw = 0, zoom = 1, drag, ready = false
+
+async function decode(data, type='png') {
+  const image = new Image()
+  image.src = 'data:image/' + type + ';base64,' + data
+  await image.decode()
+  return image
+}
+const photos = {}
+function select(value) {
+  lock = value
+  yaw = 0
+  zoom = 1
+  shot = null
+  for (const b of buttons) b.setAttribute('aria-pressed',String(b.dataset.shot===lock))
+}
+function paint() {
+  if (!active || !ready) return
+  const track = active.current?.track
+  const video = track?.video && !track.stopped ? track.video : null
+  const recorded = !!video
+  if (video) video.hidden = lock !== 'auto'
+  stage.classList.toggle('recording',recorded)
+  const t = active.time / 1000
+  const next = camera(scene, active.current, active.subtitle, lock)
+  if (shot !== next || recorded !== (canvas.dataset.recorded === '1')) {
+    canvas.dataset.recorded = recorded ? '1' : '0'
+    shot = next
+    start = t
+    canvas.classList.toggle('draggable',shot === 'model' && !!view)
+    const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
+    status.textContent = recorded && lock === 'auto' ? '本地口播视频 · 原声'
+      : label + (recorded ? ' · 视频原声' : ' · 合成旁白')
+    canvas.setAttribute('aria-label',status.textContent)
+  }
+  if (recorded && lock === 'auto') return
+  const elapsed = t - start
+  const remaining = active.speechRemaining / 1000
+  const angle = lock === 'auto' ? 2 * Math.PI * elapsed / Math.max(.2, elapsed+remaining) : yaw
+  if (shot === 'wear' || shot === 'hold') {
+    winter(context,photos[shot],t,elapsed,shot==='hold')
+  } else if (shot === 'model' && view) {
+    yaw = angle
+    modelFrame(context,view,[angle-.32,.17,zoom],true)
+  } else product(context,photos.source,Math.min(6,elapsed),shot === 'label')
+  composite()
+}
+function update(sim) {
+  takes.update(sim)
+  if (sim === active) return paint()
+  if (!sim.scene.cabin && !active) return
+  active = sim.scene.cabin ? sim : null
+  canvas.hidden = controls.hidden = !active
+  stage.classList.toggle('snow',!!active)
+  stage.classList.remove('recording')
+  stage.classList.toggle('hosted',!!active && hosted)
+  select('auto')
+  paint()
+}
+for (const button of buttons) button.onclick = () => { select(button.dataset.shot); paint() }
+canvas.onpointerdown = event => {
+  if (shot !== 'model' || !view) return
+  canvas.setPointerCapture(event.pointerId)
+  if (lock === 'auto') {
+    const current = yaw
+    select('model')
+    yaw = current
+    paint()
+  }
+  drag = [event.clientX,yaw]
+}
+canvas.onpointermove = event => {
+  if (shot !== 'model' || !drag || !canvas.hasPointerCapture(event.pointerId)) return
+  yaw = drag[1] - (event.clientX-drag[0])*7/canvas.clientWidth
+  paint()
+}
+canvas.onwheel = event => {
+  if (shot !== 'model' || !view) return
+  event.preventDefault()
+  zoom = clamp(zoom*Math.exp(-event.deltaY*.0015),.7,2.25)
+  paint()
+}
+status.textContent = '正在加载雪屋…'
+Promise.all([decode(wear),decode(hold),decode(source,'avif'),scarfView(glb).catch(()=>null)])
+  .then(result => {
+    [photos.wear,photos.hold,photos.source,view] = result
+    ready = true
+    paint()
+  }).catch(() => {
+    status.textContent = '雪屋素材未能加载，请检查浏览器是否支持 AVIF。'
+    for (const b of buttons) b.disabled = true
+  })
+globalThis.OpenLiveCabin = { scene, update, bind:takes.bind, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }
