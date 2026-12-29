@@ -2,6 +2,7 @@ import { scarfView, modelFrame, product, winter, clamp } from './display.js'
 import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
 import { mountAvatar } from '../studio/avatar.js'
+import { installDetails } from './details.mjs'
 import { c4Text, c4Cues } from './c4.mjs'
 import { bindTakes, installTakes } from './takes.mjs'
 import show from './show.json'
@@ -22,7 +23,7 @@ const status = document.getElementById('snowStatus')
 const single = c4 && {
   ...scene, id:'cabin-c4', title:'雪屋 · C4 数字人',
   chapters:['雪屋试戴'], script:[c4Text],
-  goal:'试播 32.4 秒围巾口播，随后等待提问。回答时切换商品镜头。'
+  goal:'随讲解自动展示围巾配色和格纹细节，回答提问时切换商品镜头。'
 }
 const movie = c4 && document.createElement('video')
 if (movie) {
@@ -39,6 +40,7 @@ function bind(voice, selected) {
   const fixed = new Map([[0,{video:movie,cues:c4Cues}]])
   return bindTakes(voice,single,fixed,stage)
 }
+const details = single && installDetails(stage,controls,paint)
 const screen = canvas.getContext('2d', { alpha:false })
 const plate = document.createElement('canvas')
 plate.width = 1600
@@ -127,6 +129,7 @@ function paint() {
     lock === 'auto' && movie.readyState >= 2
   const recorded = !!video || preview
   if (video) video.hidden = lock !== 'auto'
+  details?.(active.scene === single, lock === 'auto' && video === movie ? video : null, photos)
   stage.classList.toggle('recording',recorded)
   const t = active.time / 1000
   const next = camera(active.scene, active.current, active.subtitle, lock)
@@ -163,6 +166,7 @@ function update(sim) {
   if (sim === active) return paint()
   if (!sim.scene.cabin && !active) return
   active = sim.scene.cabin ? sim : null
+  details?.(sim.scene === single,null,photos)
   host.hidden = sim.scene === single
   if (sim.scene === single && sim.phase === 'ready' && movie.currentTime) movie.currentTime = 0
   canvas.hidden = controls.hidden = !active

@@ -299,3 +299,36 @@ test('failed C4 cannot restart as subtitles when decisions resume; questions rem
   assert.equal(sim.current,null)
   assert.deepEqual(sim.done,[])
 })
+
+import { detailAt } from './details.mjs'
+
+test('C4 shows the product unprompted and follows the media position in either direction', () => {
+  assert.equal(detailAt(0),null)
+  assert.equal(detailAt(2400).label,'驼色格纹围巾')
+  assert.equal(detailAt(6400).image,'wear')
+  for (const [line, label] of [[2,'浅驼底色'],[3,'深棕格纹'],[4,'红线细节']]) {
+    const cue = detailAt(c4Cues[line][0]+1)
+    assert.equal(cue.label,label)
+    assert.equal(cue.image,'source')
+  }
+  assert.equal(detailAt(23200),null)
+  assert.equal(detailAt(32400),null)
+  assert.equal(detailAt(12500).label,'深棕格纹')
+  assert.equal(detailAt(1800).label,'驼色格纹围巾')
+})
+
+test('red line moves from overview to close-up using media time, within photo bounds', () => {
+  const wide = detailAt(20000)
+  const close = detailAt(22500)
+  assert(wide.width > close.width*2)
+  assert.deepEqual(detailAt(22500),close)
+  assert.equal(detailAt(20000,true).width,close.width)
+  for (let ms=0;ms<32400;ms+=40) {
+    const cue = detailAt(ms)
+    if (!cue) continue
+    const {x,y,width,image} = cue
+    const height = width * .8
+    assert(width>0 && x>=0 && y>=0 && x+width<=1)
+    assert(y+height <= (image==='wear' ? 941/1672 : 1))
+  }
+})

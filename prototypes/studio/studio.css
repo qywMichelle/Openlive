@@ -385,3 +385,33 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
 #takes select, #takes button { padding:4px 9px; border:1px solid #e0cfc1; border-radius:6px; background:#fffbf7 }
 #takes #addTake { background:#832e33; border-color:#832e33; color:white }
 #takes #takeNote { overflow-wrap:anywhere; color:#765b54 }
+
+/* Anchor the detail to the right of the face within the contained 16:9 video. */
+#stage.snow:has(#c4Detail) { container-type:size }
+#c4Detail {
+  position:absolute; z-index:2; pointer-events:none; margin:0;
+  width:min(25cqw,44.444cqh); left:calc(50% + min(21.5cqw,38.222cqh));
+  top:50%; transform:translateY(-50%); overflow:hidden;
+  border:clamp(1px,.28cqw,4px) solid #fff9ef; border-radius:clamp(7px,1.6cqw,22px);
+  background:#fff9ef; color:#47241b; box-shadow:0 5px 22px #210c034d;
+}
+#c4Detail canvas { width:100%; display:block }
+#c4Detail figcaption {
+  display:flex; align-items:center; justify-content:center; gap:.55em;
+  font-size:clamp(10px,min(1.86cqw,3.3cqh),24px); font-weight:600;
+  line-height:2.3; letter-spacing:.06em;
+}
+#c4Detail figcaption::before {
+  content:''; width:.65em; height:.65em; transform:rotate(45deg);
+  background:#9a3836; border:1px solid #fff9ef; outline:1px solid #9a3836;
+}
+#snowControls #detailToggle { border:1px solid #d9bfae; margin-right:4px }
+#snowControls #detailToggle[aria-pressed=true] { background:#f6ece6; color:#832e33 }
+@container (max-width:390px) {
+  #c4Detail figcaption { line-height:1.8; letter-spacing:0 }
+  #c4Detail figcaption::before { display:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #c4Detail { animation:detailIn .22s ease-out }
+  @keyframes detailIn { from { opacity:0; transform:translate(6%,-50%) } }
+}

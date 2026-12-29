@@ -30,3 +30,7 @@ test/ava-05-cabin-playback 从云端 14f6ab4a60b15aa9fcd2be9cc1642b7f5262b2c4 �
 ## AVA-10 · 本地 C4 试播
 
 当前分支 feat/ava-10-cabin-c4-playback 从 AVA-07 的 73e6dc2 建立。只使用 AVA-09 归档视频与校准时序，不引入推理代码。[复建和验收](docs/tasks/ava-10-cabin-c4-playback.md) 记录 277 项通过以及 Chrome 真实成片的字幕、插问、接管、续播与跨场景复验。C4 仅在显式指定本地视频的独立 HTML 中可用，保留原五章。私人文件不随 Git 交付。下一步由 Owner 验收实际播放效果。未部署、合并或启动 GPU。
+
+## AVA-11 · 随口播展示围巾细节
+
+当前分支 feat/ava-11-cabin-details 从 AVA-10 的 6723e23 建立。[小窗时序与复验](docs/tasks/ava-11-cabin-details.md) 记录 Chrome 无弹幕和中断复验及 279 项自动化测试。默认随媒体时钟显示围巾、领口、底色、格纹与红线，仅适配当前 C4 与原素材。保留旧版私有 HTML。未推送、部署或合入 main。
