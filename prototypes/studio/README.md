@@ -249,3 +249,12 @@ python3 local.py
 在本目录执行 `node --test *.test.js` 和 `python3 -B -m unittest discover -q`。
 Python 测试在 voice/local.txt 环境中另装 httpx。测试使用可控模拟时钟与本地模型替身，不会调用付费服务。
 主工程另在仓库根目录执行 `make check`。
+
+## 本机 Kokoro 基准
+
+在 Studio 目录运行 `.venv/bin/python benchmark_voice.py`，也可加 `--models /path/to/models` 指向
+含 kokoro-multi-lang-v1_1 的目录。命令使用固定中文开场白，离线连续生成两遍，不播放也不保存音频。
+`load_ms` 是加载引擎的时间。`first` 和 `warm` 分别记录首次与第二次请求。
+`first_pcm_ms` 测到首段 PCM 编码完成，`elapsed_ms` 覆盖整段生成，`audio_ms` 为音频长度。
+`rtf` 是生成时间除以音频长度，小于 1 说明这段台词平均生成速度快于播放速度。
+结果不包含 HTTP、浏览器调度或扬声器延迟，不能据此判断是否出现句间停顿。
