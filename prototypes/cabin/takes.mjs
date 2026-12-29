@@ -27,6 +27,13 @@ export class RecordedTrack {
     })
   }
 
+  // A timed caption is display-only. Never commit part of a recorded turn.
+  get caption() {
+    if (!this.cues || this.stopped) return
+    const ms = this.video.currentTime * 1000
+    return this.cues.find(([start,end]) => start <= ms && ms < end)?.[2] ?? ''
+  }
+
   progress() {
     if (this.replaced) return this.replaced.progress()
     const { currentTime, duration, ended, error } = this.video
@@ -46,7 +53,16 @@ export class RecordedTrack {
       this.stop()
     }
     const done = ended && !failed
-    const visible = done ? this.length : Math.floor(this.length * Math.min(1, currentTime/duration))
+    let visible = done ? this.length : Math.floor(this.length * Math.min(1, currentTime/duration))
+    if (this.cues && !done) {
+      visible = 0
+      const ms = currentTime * 1000
+      for (const [start,end,text] of this.cues) {
+        if (ms < start) break
+        const fraction = Math.min(1,(ms-start)/(end-start))
+        visible += Math.ceil([...text].length * fraction)
+      }
+    }
     return { visible, played:done ? this.length : 0, remaining:Math.max(0,duration-currentTime)*1000, done, failed:!!failed }
   }
 
@@ -73,9 +89,10 @@ export function bindTakes(voice, scene, takes, stage, warn) {
       video.currentTime = positions.get(take) || 0
       stage.append(video)
       recording = new RecordedTrack(video,[...text].length,() => {
-        warn('视频未能播放，本段改用原讲解。')
+        warn?.('视频未能播放，本段改用原讲解。')
         return voice.play(text)
       })
+      recording.cues = take.cues
       recording.onStop = time => positions.set(take,time)
       return recording
     },
@@ -182,7 +199,7 @@ export function installTakes(scene,stage) {
   return {
     bind: voice => bindTakes(voice,scene,takes,stage,message => { notice.textContent = message }),
     update(sim) {
-      panel.hidden = !sim.scene.cabin
+      panel.hidden = sim.scene !== scene
       const active = sim.phase === 'live' || sim.phase === 'paused'
       if (busy !== active) {
         busy = active

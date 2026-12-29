@@ -1,7 +1,8 @@
 const cabin = globalThis.OpenLiveCabin
 const preview = location.protocol === 'file:' && (cabin || globalThis.OpenLiveKeyboard)
-const previewVoice = () => !preview || sim.scene.id === preview.scene.id
+const previewVoice = () => !preview || sim.scene.id === preview.scene.id || sim.scene === preview.single
 if (cabin) scenes.push(cabin.scene)
+if (cabin?.single) scenes.push(cabin.single)
 const byId = id => document.getElementById(id)
 const scene = byId('scene'), auto = byId('auto'), feed = byId('feed')
 const text = byId('text'), author = byId('author'), stage = byId('stage')
@@ -432,7 +433,7 @@ function render() {
   cabin?.update(sim)
   if (preview) {
     byId('media').hidden = !previewVoice()
-    setText('voiceName', 'Kokoro · 专场预录')
+    setText('voiceName', sim.scene === cabin?.single ? '视频原声与问答' : 'Kokoro · 专场预录')
   }
   const recorded = current?.track?.video && !current.track.stopped
   const live = phase === 'live', paused = phase === 'paused'
@@ -502,7 +503,9 @@ function render() {
     else fallback.live = waiting() ? '正在听大家的提问…' : '准备继续讲解…'
   }
   if (sim.scene.cabin) fallback.ready = '圣诞雪屋 · 驼色格纹围巾'
-  const phrase = sim.subtitle || (live && recorded ? '视频准备中…' : live && current?.track ? '正在合成语音…' : fallback[phase])
+  if (sim.scene === cabin?.single && !audioOn.checked) fallback.ready = '仅字幕模式 · 开启视频原声与问答后可播放 C4'
+  const phrase = current?.track?.caption ?? (sim.subtitle || (live && recorded ? '视频准备中…' : live && current?.track ? '正在合成语音…' : fallback[phase]))
+  subtitle.hidden = !phrase
   const excerpt = [...phrase].slice(-30).join('')
   const line = (excerpt === phrase ? '' : '…') + excerpt
   if (subtitle.lastChild.textContent !== line) subtitle.lastChild.textContent = line
@@ -516,7 +519,10 @@ function reset() {
   const selected = scenes[scene.selectedIndex]
   document.title = (selected.product ? '云雀 75 · 3D 专场' : selected.title) + ' · OpenLive Studio'
   onlineOption.disabled = !!selected.cabin || onlineOption.dataset.available !== 'true'
-  if (selected.cabin && brain.value === 'ai') brain.value = 'agent'
+  // A fixed-script interruption skips the rest of a chapter. C4 needs resumable turns.
+  const singleTake = selected === cabin?.single
+  brain.querySelector('[value=mock]').disabled = singleTake
+  if (singleTake || (selected.cabin && brain.value === 'ai')) brain.value = 'agent'
   const fixed = brain.value === 'mock'
   sim = fixed ? new Simulation(selected, auto.checked)
     : new AgentSimulation(selected, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? decide : null, assistant(), chatHelper.checked, () => performance.now())
@@ -549,7 +555,7 @@ function reset() {
 
 scenes.forEach(s => scene.add(new Option(s.title, s.id)))
 if (cabin) {
-  scene.selectedIndex = scenes.indexOf(cabin.scene)
+  scene.selectedIndex = scenes.indexOf(cabin.single || cabin.scene)
   auto.checked = false
 }
 for (const select of [author, viewer]) {
@@ -632,7 +638,7 @@ start.onclick = () => {
     if (VoiceOutput && audioOn.checked && previewVoice()) {
       try {
         output = new VoiceOutput(preview ? preview.clips : null)
-        sim.voice = sim.scene.cabin ? cabin.bind(output) : output
+        sim.voice = sim.scene.cabin ? cabin.bind(output,sim.scene) : output
       } catch {
         sim.voiceFailed = true
       }

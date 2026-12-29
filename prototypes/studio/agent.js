@@ -374,7 +374,7 @@ class AgentSimulation extends BaseSimulation {
     this.log('观察 · ' + reason + ' · ' + input.changes)
     if (!turn.online) {
       // A failed recording has no trustworthy word boundary. Do not replay it or count it as done.
-      if (this.failedChapter) input.plan = input.plan.filter(step => step !== this.failedChapter)
+      if (this.failedChapter) input.failedChapter = this.failedChapter
       this.receive(turn, demoDecision(input, this.scene, this.audience))
       return
     }
@@ -954,7 +954,9 @@ function chooseDemoAction(input, scene) {
       { name: 'dismiss_messages', ids: chatter.flatMap(m => m.ids).slice(0, 20) })
   }
   const wanted = messages.find(m => focus.test(m.text))
-  const pending = input.plan.filter(title => !done.includes(title) && title !== input.speaking?.step)
+  // Keep the original plan nonempty even if its only chapter failed.
+  const pending = input.plan.filter(title =>
+    title !== input.failedChapter && !done.includes(title) && title !== input.speaking?.step)
   if (scene.cabin) {
     const question = messages[0]
     if (question) {

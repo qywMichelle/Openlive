@@ -2,11 +2,12 @@ import { scarfView, modelFrame, product, winter, clamp } from './display.js'
 import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
 import { mountAvatar } from '../studio/avatar.js'
-import { installTakes } from './takes.mjs'
+import { c4Text, c4Cues } from './c4.mjs'
+import { bindTakes, installTakes } from './takes.mjs'
 import show from './show.json'
 
 // The optional private pack precedes Studio's normal app.js in the local build.
-const { glb, wear, hold, source, clips } = globalThis.snowAssets
+const { glb, wear, hold, source, clips, c4 } = globalThis.snowAssets
 const avatar = globalThis.snowAssets.avatar && Uint8Array.from(
   atob(globalThis.snowAssets.avatar), ch => ch.charCodeAt(0)
 ).buffer
@@ -17,6 +18,27 @@ const takes = installTakes(scene,stage)
 const canvas = document.getElementById('snowCanvas')
 const controls = document.getElementById('snowControls')
 const status = document.getElementById('snowStatus')
+// Keep the original five chapters and their file picker separate from this fixed take.
+const single = c4 && {
+  ...scene, id:'cabin-c4', title:'雪屋 · C4 数字人',
+  chapters:['雪屋试戴'], script:[c4Text],
+  goal:'试播 32.4 秒围巾口播，随后等待提问。回答时切换商品镜头。'
+}
+const movie = c4 && document.createElement('video')
+if (movie) {
+  movie.className = 'recordedTake'
+  movie.setAttribute('aria-label','雪屋 C4 · 围巾试戴')
+  movie.playsInline = true
+  movie.preload = 'auto'
+  movie.onloadeddata = () => paint()
+  movie.onseeked = () => paint()
+  movie.src = 'data:video/mp4;base64,' + c4
+}
+function bind(voice, selected) {
+  if (selected !== single) return takes.bind(voice)
+  const fixed = new Map([[0,{video:movie,cues:c4Cues}]])
+  return bindTakes(voice,single,fixed,stage)
+}
 const screen = canvas.getContext('2d', { alpha:false })
 const plate = document.createElement('canvas')
 plate.width = 1600
@@ -24,10 +46,13 @@ plate.height = 900
 const context = plate.getContext('2d',{alpha:false})
 const host = document.getElementById('snowHost')
 let hosted = false
+function showPresenter() {
+  return hosted && active && active.scene !== single
+}
 function togglePresenter(value) {
   hosted = value
   host.setAttribute('aria-pressed',String(value))
-  stage.classList.toggle('hosted',!!active && hosted)
+  stage.classList.toggle('hosted',!!showPresenter())
   paint()
 }
 function hostReady(ok, detail = '') {
@@ -39,7 +64,7 @@ function hostReady(ok, detail = '') {
 host.onclick = () => togglePresenter(!hosted)
 const spectrum = new Uint8Array(512)
 function direction(output) {
-  if (!hosted || !active) return null
+  if (!showPresenter()) return null
   const speaking = active.phase === 'live' && !!active.subtitle
   let low = 0, high = 0
   if (speaking && output?.active) {
@@ -56,7 +81,7 @@ function direction(output) {
 
 // Keep the presenter in the snowy window, with an uncropped detail shot on the left.
 function composite() {
-  if (!hosted || stage.classList.contains('recording')) return screen.drawImage(plate,0,0)
+  if (!showPresenter() || stage.classList.contains('recording')) return screen.drawImage(plate,0,0)
   screen.drawImage(photos.wear,1020,0,652,756,824,0,776,900)
   if (shot === 'wear') screen.drawImage(plate,196,0,824,900,0,0,824,900)
   else if (shot === 'hold') {
@@ -98,11 +123,13 @@ function paint() {
   if (!active || !ready) return
   const track = active.current?.track
   const video = track?.video && !track.stopped ? track.video : null
-  const recorded = !!video
+  const preview = active.scene === single && active.phase === 'ready' &&
+    lock === 'auto' && movie.readyState >= 2
+  const recorded = !!video || preview
   if (video) video.hidden = lock !== 'auto'
   stage.classList.toggle('recording',recorded)
   const t = active.time / 1000
-  const next = camera(scene, active.current, active.subtitle, lock)
+  const next = camera(active.scene, active.current, active.subtitle, lock)
   if (shot !== next || recorded !== (canvas.dataset.recorded === '1')) {
     canvas.dataset.recorded = recorded ? '1' : '0'
     shot = next
@@ -111,11 +138,14 @@ function paint() {
   }
   const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
   const sound = recorded ? ' · 视频原声' : !active.current ? '' : track ? ' · 合成旁白' : ' · 仅字幕'
-  const description = recorded && lock === 'auto' ? '本地口播视频 · 原声' : label + sound
+  const description = active.scene === single && track?.replaced ? '视频无法播放 · 已切换旁白'
+    : preview ? 'C4 · 32.4 秒 · 八句口播'
+    : recorded && lock === 'auto' ? '本地口播视频 · 原声' : label + sound
   if (status.textContent !== description) {
     status.textContent = description
     canvas.setAttribute('aria-label',description)
   }
+  if (preview) return screen.drawImage(movie,0,0,canvas.width,canvas.height)
   if (recorded && lock === 'auto') return
   const elapsed = t - start
   const remaining = active.speechRemaining / 1000
@@ -133,10 +163,12 @@ function update(sim) {
   if (sim === active) return paint()
   if (!sim.scene.cabin && !active) return
   active = sim.scene.cabin ? sim : null
+  host.hidden = sim.scene === single
+  if (sim.scene === single && sim.phase === 'ready' && movie.currentTime) movie.currentTime = 0
   canvas.hidden = controls.hidden = !active
   stage.classList.toggle('snow',!!active)
   stage.classList.remove('recording')
-  stage.classList.toggle('hosted',!!active && hosted)
+  stage.classList.toggle('hosted',!!showPresenter())
   select('auto')
   paint()
 }
@@ -173,4 +205,4 @@ Promise.all([decode(wear),decode(hold),decode(source,'avif'),scarfView(glb).catc
     status.textContent = '雪屋素材未能加载，请检查浏览器是否支持 AVIF。'
     for (const b of buttons) b.disabled = true
   })
-globalThis.OpenLiveCabin = { scene, update, bind:takes.bind, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }
+globalThis.OpenLiveCabin = { scene, single, update, bind, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }

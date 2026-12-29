@@ -220,3 +220,82 @@ test('a failed partial take never becomes a fresh caption or a completed chapter
     assert.deepEqual(sim.done,[])
   }
 })
+
+import { c4Cues, c4Text } from './c4.mjs'
+const single = snowScene([['雪屋试戴', 'wear', [c4Text]]])
+
+test('C4 uses eight timed lines without changing the five chapter script', () => {
+  assert.equal(c4Cues.length,8)
+  assert.equal(c4Text.length,152)
+  assert.equal(cabin.chapters.length,5)
+  assert(c4Text.startsWith(cabin.script[0]) && c4Text.endsWith(cabin.script.at(-1)))
+  assert.equal(chapterFor(cabin,c4Text,{step:cabin.chapters[0]}),-1)
+  const v = {...videoStub(),duration:32.4,ended:false}
+  const track = bindTakes({play:assert.fail},single,new Map([[0,{video:v,cues:c4Cues}]]),
+    {append(){}},assert.fail).play(c4Text,{step:single.chapters[0]})
+  let count = 0
+  for (const [start,end,line] of c4Cues) {
+    v.currentTime = (start+1)/1000
+    assert.equal(track.caption,line)
+    v.currentTime = end/1000
+    count += [...line].length
+    assert.equal(track.progress().visible,count)
+    assert.equal(track.progress().played,0)
+    assert.equal(track.progress().done,false)
+  }
+  v.currentTime = 32.39
+  assert.equal(track.progress().done,false)
+  v.currentTime = 32.4
+  v.ended = true
+  assert.equal(track.progress().played,152)
+  assert(track.progress().done)
+})
+
+test('C4 resumes at the same cue after a question or takeover, then completes exactly once', () => {
+  for (const manual of [false,true]) {
+    const sim = new AgentSimulation(single,false)
+    const video = {...videoStub(),duration:32.4,ended:false}
+    let starts = 0, replies = 0
+    sim.voice = bindTakes({play(text){ assert.notEqual(text,c4Text); replies++; return null },pause(){}},
+      single,new Map([[0,{video,cues:c4Cues}]]),{append(){starts++}},assert.fail)
+    sim.start()
+    video.currentTime = 12.5
+    sim.tick(150)
+    assert.equal(sim.current.track.caption,c4Cues[3][2])
+    if (manual) { sim.takeover(); sim.release() }
+    else { sim.send('小林','标签在哪里？'); sim.finish('打断') }
+    assert(!video.running)
+    for(let i=0;i<300 && starts<2;i++) sim.tick(50)
+    assert.equal(starts,2)
+    assert.equal(replies,manual ? 0 : 1)
+    assert.equal(video.currentTime,12.5)
+    assert.equal(sim.current.track.caption,c4Cues[3][2])
+    video.currentTime = 32.4
+    video.ended = true
+    for(let i=0;i<800;i++) sim.tick(50)
+    assert.deepEqual(sim.done,single.chapters)
+    assert.equal(starts,2)
+    assert.equal(replies,manual ? 0 : 1)
+    sim.stop()
+  }
+})
+
+test('failed C4 cannot restart as subtitles when decisions resume; questions remain available', () => {
+  const sim = new AgentSimulation(single,false)
+  const video = {...videoStub(),duration:32.4,ended:false}
+  sim.voice = bindTakes({play:assert.fail,pause(){}},single,new Map([[0,{video,cues:c4Cues}]]),
+    {append(){}},assert.fail)
+  sim.start()
+  video.currentTime = 7
+  video.error = {code:3}
+  sim.tick(100)
+  assert(sim.standby && sim.voiceFailed)
+  assert(sim.resumeDecisions())
+  sim.tick(1500)
+  assert.equal(sim.current,null)
+  sim.send('小林','标签在哪里？')
+  for(let i=0;i<1000;i++) sim.tick(50)
+  assert.equal(sim.review().answered,1)
+  assert.equal(sim.current,null)
+  assert.deepEqual(sim.done,[])
+})

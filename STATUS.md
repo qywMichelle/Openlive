@@ -26,3 +26,7 @@ test/ava-05-cabin-playback 从云端 14f6ab4a60b15aa9fcd2be9cc1642b7f5262b2c4 �
 - 从 [AVA-06](docs/tasks/ava-06-cabin-fixtures.md) 的 c766503d25e43863062e19ae97ed4e6548ee456d 建立当前分支。Mac 原样复验通过。云端提供两段可本地生成的短片，媒体不入库。
 - [AVA-07](docs/tasks/ava-07-cabin-routing.md) 复验 274 项通过。另在 Chrome 验证四组播放时序与三种错配，逐轮核对实际画面和音轨。仅测试脚本使用替身与离线接收器。Studio 运行入口仍未连接云端。
 - 下一步聚焦首章单条短片的模型输入、生成入口与输出约束。调度见 ops/cloud-tasks 的 docs/tasks/cloud-current.md。未授权下载权重、使用 GPU、修改线上服务或合入 main。
+
+## AVA-10 · 本地 C4 试播
+
+当前分支 feat/ava-10-cabin-c4-playback 从 AVA-07 的 73e6dc2 建立。只使用 AVA-09 归档视频与校准时序，不引入推理代码。[复建和验收](docs/tasks/ava-10-cabin-c4-playback.md) 记录 277 项通过以及 Chrome 真实成片的字幕、插问、接管、续播与跨场景复验。C4 仅在显式指定本地视频的独立 HTML 中可用，保留原五章。私人文件不随 Git 交付。下一步由 Owner 验收实际播放效果。未部署、合并或启动 GPU。

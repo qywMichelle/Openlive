@@ -1,6 +1,8 @@
 // Bundle the optional scene into the actual Studio home page. Never publish the private output.
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {c4Hash, c4Text} from './c4.mjs'
 import {answers, fallback} from './scene.mjs'
 import {fileURLToPath} from 'node:url'
 import {dirname, join} from 'node:path'
@@ -29,6 +31,15 @@ mkdirSync(join(studio,'dist'),{recursive:true})
 const cabinHome = pack(assets)
 const show = JSON.parse(readFileSync(join(here,'show.json'),'utf8'))
 const lines = [...show.map(row=>row[2].join('')), ...answers.map(a=>a[1]), fallback]
+// Private, standalone preview only. Never add the take to the HTTP home.
+if (process.env.OPENLIVE_C4) {
+  const movie = readFileSync(process.env.OPENLIVE_C4)
+  if (createHash('sha256').update(movie).digest('hex') !== c4Hash) {
+    throw Error('Expected the verified AVA-09 C4 recording')
+  }
+  assets.c4 = movie.toString('base64')
+  lines.push(c4Text)
+}
 const audio = join(dist,'studio-clips.json')
 if (process.env.OPENLIVE_MODELS) {
   execFileSync(process.env.OPENLIVE_PYTHON || join(studio,'.venv/bin/python'),
@@ -48,5 +59,5 @@ const html = pack(assets)
 if (html.includes('<script src=') || html.includes('href="studio.css"') || html.includes('src="room.svg"')) {
   throw Error('Standalone Studio still depends on external assets')
 }
-writeFileSync(out,html,{mode:0o600})
+writeFileSync(out,html,{mode:0o600, flag:assets.c4 ? 'wx' : 'w'})
 writeFileSync(join(studio,'dist/cabin.html'),cabinHome,{mode:0o600})
