@@ -6,6 +6,7 @@ Only handles the builder's convex faces, solid PBR finishes and independent movi
 import json
 import struct
 from collections import defaultdict
+from itertools import pairwise
 from math import hypot
 from operator import sub
 
@@ -68,7 +69,7 @@ def lettering(label):
             continue
         for line in STROKES[ch].split():
             points = [(int(line[i]), int(line[i + 1])) for i in range(0, len(line), 2)]
-            for (x, y), (u, v) in zip(points, points[1:], strict=False):
+            for (x, y), (u, v) in pairwise(points):
                 length = hypot(u - x, v - y)
                 if not length:
                     continue
