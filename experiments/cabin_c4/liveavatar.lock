@@ -1,0 +1,13 @@
+dashscope==2.1.8
+decord==0.6.0
+diffusers==0.35.2
+easydict==1.15
+ftfy==6.3.1
+huggingface-hub==0.35.3
+imageio==2.39.0
+imageio-ffmpeg==0.8.2
+peft==0.17.1
+sherpa-onnx==2.0.4
+sherpa-onnx-core==2.0.4
+tokenizers==0.21.4
+transformers==4.51.3
