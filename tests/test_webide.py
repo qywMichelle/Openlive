@@ -143,7 +143,7 @@ def test_ticket_and_session_expiry(preview):
 
 def test_launch_uses_configured_ide_browser(preview, monkeypatch, capsys):
     (webide.ROOT / "url").write_text("https://" + webide.HOST + "/aicode/dev/p/8112/")
-    monkeypatch.setenv("BROWSER", "/bin/true")
+    monkeypatch.setenv("BROWSER", sys.executable)
     monkeypatch.setenv("VSCODE_IPC_HOOK_CLI", "mock")
     with (
         patch.object(sys.stdout, "isatty", return_value=True),
