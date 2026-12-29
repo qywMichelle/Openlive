@@ -6,8 +6,8 @@ from http.client import IncompleteRead
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
+import llm
 import local
-import worker
 from fastapi.testclient import TestClient
 from test_brain import DECISION, LIVE
 
@@ -18,7 +18,7 @@ MARKER = "fake-private-provider-data"
 
 class ProviderTests(unittest.TestCase):
     def setUp(self):
-        self.post = self.enterContext(patch.object(worker, "post"))
+        self.post = self.enterContext(patch.object(llm, "post"))
         self.client = self.enterContext(
             TestClient(
                 local.create_app(ENDPOINT, MARKER),

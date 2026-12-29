@@ -11,10 +11,10 @@ from functools import lru_cache
 from http.client import HTTPException
 from typing import Literal
 
-import worker
+import llm
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-# Only the fixed encyclopedia term (or None for catalog-only queries) may leave QS.
+# Only the fixed encyclopedia term (or None for catalog-only queries) may be sent to Wikipedia.
 TOPICS = {
     "机械键盘选购指南": {
         "静音办公": ("安静|静音|吵|噪|办公|声音", "机械键盘"),
@@ -65,14 +65,14 @@ class Selection(BaseModel):
 SELECTIONS = TypeAdapter(list[Selection])
 
 
-def classify(batch, endpoint, key):
+def classify(batch, model):
     topics = TOPICS[batch.topic]
     data = {
         "topic": batch.topic,
         "queries": list(topics),
         "messages": [m.model_dump() for m in batch.messages],
     }
-    raw = worker.complete(data, endpoint, key, PROMPT).strip()
+    raw = model.complete(data, PROMPT).strip()
     if len(raw) > 2048:
         raise ValueError("Oversized selection")
     if raw.startswith("```json") and raw.endswith("```"):
@@ -116,7 +116,7 @@ def encyclopedia(term):
         "https://zh.wikipedia.org/w/rest.php/v1/search/page?" + params,
         headers={"User-Agent": "OpenLiveStudio/0.3 (interactive knowledge preview)"},
     )
-    with urllib.request.build_opener(worker.NoRedirect()).open(request, timeout=3) as response:
+    with urllib.request.build_opener(llm.NoRedirect()).open(request, timeout=3) as response:
         pages = json.loads(response.read(65536))["pages"]
     if not isinstance(pages, list):
         raise TypeError("Invalid pages")
@@ -142,20 +142,20 @@ class Assistant:
         self.busy = threading.Lock()
         self.retry_after = 0.0
 
-    def run(self, batch, endpoint, key):
+    def run(self, batch, model):
         if not self.busy.acquire(blocking=False):
             return {"suggestions": [], "notice": "资料助理忙，使用本地资料"}
         try:
-            return self.search(batch, endpoint, key)
+            return self.search(batch, model)
         finally:
             self.busy.release()
 
-    def search(self, batch, endpoint, key):
+    def search(self, batch, model):
         start = time.monotonic()
         notices = []
         if batch.smart:
             try:
-                groups = classify(batch, endpoint, key)
+                groups = classify(batch, model)
             except FAILURES:
                 groups = by_keyword(batch)
                 notices.append("智能筛选不可用，已按关键词筛选")
