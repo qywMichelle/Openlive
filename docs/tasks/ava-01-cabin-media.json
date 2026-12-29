@@ -1,0 +1,190 @@
+[
+  {
+    "case": "pause-resume",
+    "steps": [
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "turn.start",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 1,
+          "avatar_id": "fixture",
+          "speech": {
+            "mode": "asset",
+            "audio_id": "fixture-01"
+          }
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "turn.ready",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 1,
+          "media_id": "clip-t1",
+          "audio_owner": "media",
+          "duration_ms": 1800
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "playback.progress",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 1,
+          "played_ms": 450
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "playback.paused",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 2,
+          "played_ms": 450
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "playback.resumed",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 3,
+          "played_ms": 450
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "playback.ended",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 4,
+          "played_ms": 1800
+        }
+      ]
+    ],
+    "completed": [
+      "t1"
+    ],
+    "active": 0
+  },
+  {
+    "case": "cancel-before-ready",
+    "steps": [
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "turn.start",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 1,
+          "avatar_id": "fixture",
+          "speech": {
+            "mode": "asset",
+            "audio_id": "fixture-01"
+          }
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "turn.cancel",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 2
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "turn.start",
+          "session_id": "demo",
+          "turn_id": "t2",
+          "seq": 1,
+          "avatar_id": "fixture",
+          "speech": {
+            "mode": "asset",
+            "audio_id": "fixture-01"
+          }
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "turn.cancelled",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 2
+        }
+      ],
+      [
+        "ignore",
+        {
+          "version": "0.1",
+          "type": "turn.ready",
+          "session_id": "demo",
+          "turn_id": "t1",
+          "seq": 1,
+          "media_id": "clip-t1",
+          "audio_owner": "media",
+          "duration_ms": 1800
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "turn.ready",
+          "session_id": "demo",
+          "turn_id": "t2",
+          "seq": 1,
+          "media_id": "clip-t2",
+          "audio_owner": "media",
+          "duration_ms": 1800
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "playback.progress",
+          "session_id": "demo",
+          "turn_id": "t2",
+          "seq": 1,
+          "played_ms": 900
+        }
+      ],
+      [
+        "accept",
+        {
+          "version": "0.1",
+          "type": "playback.ended",
+          "session_id": "demo",
+          "turn_id": "t2",
+          "seq": 2,
+          "played_ms": 1800
+        }
+      ]
+    ],
+    "completed": [
+      "t2"
+    ],
+    "active": 0
+  }
+]

@@ -1,8 +1,8 @@
-# OpenLive v0.9 · SYNC-03 本地候选
+# OpenLive v0.9 · SYNC-03 双端复验通过
 
-2026-12-29。工作区 .worktrees/sync-03，分支 feat/sync-03-studio-integration。
-起点 d578d5d865e7cfa7d50726acdef0f0a98a526237。未合入 main，未推送或部署。
-本地候选 SHA 以 git rev-parse HEAD 为准。请先看 [集成任务](docs/tasks/sync-03-studio-integration.md) 和 [运行与复建](prototypes/studio/README.md)。
+2026-12-29。当前分支 docs/ava-01-cabin-media，工作区 .worktrees/ava-01。
+起点 d578d5d865e7cfa7d50726acdef0f0a98a526237。候选已发布在独立分支，未合入 main 或部署。
+已通过双端复验的功能提交为 46abbcc44cd26e60dd74942fcef6a824f5358bbb。请先看 [集成任务](docs/tasks/sync-03-studio-integration.md) 和 [运行与复建](prototypes/studio/README.md)。
 
 ## 集成结果
 
@@ -14,6 +14,5 @@
 
 ## 验证与下一步
 
-1. 根目录 make check，Studio npm run build、node --test *.test.js、.venv/bin/python -B -m unittest discover -q，根目录 node --test prototypes/cabin/cabin.test.mjs。Mac 首轮完整回归分别为根 19、Studio Node 142、Studio Python 50、Cabin 15。
-2. Mac Chrome 已验证真实素材、原图与三维镜头、视频暂停续播和接管、首播失败与半途失败、离线打包、单独录制、迟到的键盘资源和旧服务字段。自动化检查音轨与时钟。主观听感、真人口型、商品效果须由 Owner 体验。
-3. 待授权共享完整候选后，云端先按同一 SHA 复验 Linux。仅使用替身素材，不动已保全的 33 个工作区。下一阶段媒体接口与 GPU 实验另行调度。尚未执行真实付费模型、GPU 推理、云端媒体联调或直播推流。
+- [Linux 报告](https://github.com/qywMichelle/Openlive/blob/70b0f243590151777248dbc875308a074437e10c/docs/reviews/sync-03-linux.md) 的父提交即验收候选，只新增报告。Mac 与 Linux 各通过 226 项。Linux 以模拟素材、软件渲染和模拟语音验收，无法据此判断真实效果或 GPU 性能。
+- 当前只增加 [雪屋第一章媒体约定](docs/tasks/ava-01-cabin-media.md) 与测试消息。Studio 仍走原本的本地视频路径。云端按 ops/cloud-tasks 的任务单验证离线替身，禁止推理、部署或引入真实素材。
