@@ -1,53 +1,54 @@
-# AVA-06-CLOUD · 雪屋首章的两份可区分媒体
+# AVA-08-CLOUD · 雪屋第一章单条短片的推理前检查
 
-前一任务 [AVA-04](https://github.com/qywMichelle/Openlive/blob/14f6ab4a60b15aa9fcd2be9cc1642b7f5262b2c4/docs/tasks/ava-04-cloud-media-mock.md) 已核收。Mac 上 55 项根测试通过，其中包含新增媒体测试 36 项。[AVA-05](https://github.com/qywMichelle/Openlive/blob/6df4890ab1795742aa2dab7b82b07730b3ed2ed8/docs/tasks/ava-05-cabin-playback.md) 已完成四组独立 Chromium 实验。当前播放器测试两轮使用同一份短片，无法发现选对轮次却取错视频内容的问题。只为雪屋首章解决这个缺口。
+[AVA-06](https://github.com/qywMichelle/Openlive/blob/c766503d25e43863062e19ae97ed4e6548ee456d/docs/tasks/ava-06-cabin-fixtures.md) 已核收。[AVA-07](https://github.com/qywMichelle/Openlive/blob/73e6dc23df33014822b1e62cba52b7f28cea9dcc/docs/tasks/ava-07-cabin-routing.md) 在 Mac 通过 274 项自动化测试、四组 Chrome 播放实验和三种错配检查。接下来只回答一个问题，如何用一张获准使用的虚拟形象图和一句雪屋围巾讲解，生成一段能直接进入现有播放路径的带声视频。
 
-## 接单
+## 接单与边界
 
-- 从 test/ava-05-cabin-playback 完整提交 6df4890ab1795742aa2dab7b82b07730b3ed2ed8 建立独立分支 feat/ava-06-cabin-fixtures。不要基于调度分支、旧 main 或原云端工作区。若远端已有回传，先检查对应基线和报告，已交付则等待，存在冲突则停止报告。
-- 仅可写 tests/media_mock/fixtures/、tests/media_mock/test_cabin_fixtures.py 和 docs/tasks/ava-06-cabin-fixtures.md。任务单兼作回传报告。不改 AVA-01、MediaMock、AVA-05 的浏览器脚本、Studio、依赖或锁文件。
-- 仅用 CPU、Python 标准库、已有测试依赖、本机 FFmpeg 和 ffprobe。不得安装服务、使用 GPU、下载模型、调用真实 API、读取私人素材或改变已有作业。媒体全部生成在私有临时目录，禁止提交二进制。
+从 test/ava-07-cabin-routing 的 73e6dc23df33014822b1e62cba52b7f28cea9dcc 建立独立分支 review/ava-08-liveavatar-preflight。仅可提交 docs/reviews/ava-08-liveavatar-preflight.md，作为任务单与脱敏报告。若已回传，核对后等待，不覆盖。若基线不同则停止报告。
 
 ```sh
 set -eu
 umask 077
 export CUDA_VISIBLE_DEVICES="" UV_PYTHON=3.11
 repo=https://github.com/qywMichelle/Openlive.git
-branch=feat/ava-06-cabin-fixtures
-base=6df4890ab1795742aa2dab7b82b07730b3ed2ed8
-git ls-remote --heads "$repo" "refs/heads/$branch"
+branch=review/ava-08-liveavatar-preflight
+base=73e6dc23df33014822b1e62cba52b7f28cea9dcc
+existing="$(git ls-remote --heads "$repo" "refs/heads/$branch")"
+test -z "$existing"
 qa="$(mktemp -d)"
-git clone --single-branch --branch test/ava-05-cabin-playback "$repo" "$qa/openlive"
+git clone --single-branch --branch test/ava-07-cabin-routing "$repo" "$qa/openlive"
 cd "$qa/openlive"
 test "$(git rev-parse HEAD)" = "$base"
 git switch -c "$branch" "$base"
 git status -sb
 git log -5 --oneline
+mkdir -p docs/reviews
 ```
 
-阅读 AGENTS.md、STATUS.md、AVA-01 约定与样例、AVA-04 和 AVA-05 任务单。先写任务单和失败测试。独立审查后仅回传指定范围内容。
+阅读 AGENTS.md、STATUS.md、AVA-01、AVA-07 和 prototypes/cabin/takes.mjs。允许查阅官方公开文档、代码和模型文件清单，只读检查已有相关缓存的文件元数据及存储条件。使用 CPU 和临时目录验证媒体格式。不得执行上游模型代码、加载模型、下载权重、安装推理环境、占卡、停作业、开服务、扫描共享盘或调用付费 API。不读取私人素材或运行配置。不要提交机器标识、内部路径、账号、凭据、原始日志和媒体。
 
-## 输入与产物
+## 交付与验收
 
-1. 在仓库根目录可执行 python tests/media_mock/fixtures/build.py --out "$qa/media"。只为 demo 会话生成 clip-t1.mp4、clip-t2.mp4 和 manifest.json。用两个固定轮次向 MediaMock 实际提交已登记的 fixture 请求，使用服务返回的 media_id 进行受限查表。不能把外部输入直接拼成路径。
-2. 每段均为 1800 毫秒、320×180、25 fps、H.264 yuv420p、单条 AAC 48 kHz 音轨。用可区分的合成色块和测试音标记两种输出，t1 为红色主画面和 440 Hz，t2 为蓝色主画面和 880 Hz。仅用于核对路由，不改变 AVA-01 请求和业务语义。
-3. 清单使用 version 为字符串 0.1，clips 为按 media_id 索引的对象。每条含 file（仅文件名）、duration_ms、audio_owner（media）、sha256、tone_hz、dominant_color（red 或 blue）。不得写入绝对路径。每次在本机复建、重算校验值，无需跨 FFmpeg 版本逐字节相同。
-4. 测试必须实际解码画面与音轨，用独立预期校验主色、频率、时长和流数量。负例需覆盖对调两份内容后同时重算校验值、音轨错配、无声、截断和非法路径。确保测试确实能识别哈希匹配但内容错误。缺少工具时明确报告未验证项。Mac 随后在浏览器中按实际解码结果核对迟到与打断。
+1. 仅研究 [LiveAvatar](https://github.com/Alibaba-Quark/LiveAvatar) 的首条短片。固定上游提交，给出脚本、参数解析和输出实现的永久链接。沿调用链核实五卡入口可否接收单张图和一段本地 WAV，最少需要哪些帧、分段、补齐与终止参数。确认如何限制在一条短片并退出。若上游没有相应参数，明确缺口，禁止虚构命令或直接套用长任务。
+2. 用公开清单和已有缓存元数据列出缺失的模型和依赖、预估下载量、磁盘余量与授权条件。只列本次必要增量。将已核实、预估、需 Owner 确认分开。无需重复设备盘点，不能引用上游成绩作为本机实测。
+3. 在私有临时目录用 CPU 和 FFmpeg 生成约 3 秒的合成色块与独立测试音 WAV，按拟议输出流程封装。给出可复现命令和 ffprobe、实际解码结果。目标为 MP4、单条 H.264 yuv420p 视频、单条有声 AAC，检查首尾时间戳、音视频时长差和实际播放时长。另测音频短于视频时的处理。说明生成器如输出无声视频或已有音轨时，如何避免双声、截断讲解或误报结束。不得把色块实验写成模型推理通过。不要把 AVA-06 的 1800 毫秒常量推广到真实短片。
+4. 给出批准后的一次性实验计划，说明合法非私人输入来源、独立环境、资源与时限、异常退出和清理范围。分别定义首帧、成片时间、峰值显存、音画偏差和人工口型验收。明确哪些指标需实际运行才能取得。提供可做或受阻的结论及最少的决策项。暂不实现传输服务或通用框架。
 
-## 验收与交付
+## 回传
 
-运行 make setup、make check、uv run --locked pytest -q tests/media_mock、git diff --check。单独记录新增数量、原有测试、工具版本和最短复现命令。附脱敏清单示例与失败观察，不上传媒体或原始日志。仅在复核范围和脱敏后提交推送。
+在独立克隆运行 make setup、make check 和 git diff --check。仅在审查范围与脱敏通过后推送本报告。若有阻塞，分开报告已验证和未验证内容。不要更新 main、调度分支或其他工作区。
 
 ```sh
-git add -- tests/media_mock/fixtures tests/media_mock/test_cabin_fixtures.py docs/tasks/ava-06-cabin-fixtures.md
+file=docs/reviews/ava-08-liveavatar-preflight.md
+git add -- "$file"
+test "$(git diff --cached --name-only)" = "$file"
 git diff --cached --check
-git diff --cached --stat
 git diff --cached
-# 审查通过后继续
-git commit -m "Build and verify distinguishable cabin playback fixtures"
-git diff --name-status "$base" HEAD
-git push origin HEAD:refs/heads/feat/ava-06-cabin-fixtures
-git ls-remote --heads origin refs/heads/feat/ava-06-cabin-fixtures
+# 审查通过后再提交
+git commit -m "Check single-clip LiveAvatar inputs and cabin media packaging"
+test "$(git diff --name-only "$base" HEAD)" = "$file"
+git push origin HEAD:refs/heads/review/ava-08-liveavatar-preflight
+git ls-remote --heads origin refs/heads/review/ava-08-liveavatar-preflight
 ```
 
-仅回报独立分支、完整提交号、结果与缺口。禁止强推、更新 main、修改调度分支或部署。完成后等待调度。
+回报分支、完整 SHA、报告链接、结论与阻塞项后等待。实际下载、推理以及资源释放需要另行授权。
