@@ -169,3 +169,26 @@ def test_standalone_and_webide_integration(tmp_path, monkeypatch):
     preview = webide.studio_html()
     assert "openlive-next" in preview and "X-Studio-Session" in preview
     assert "refreshBrain()\nsetInterval(refreshBrain, 15000)" not in preview
+
+
+def test_ticket_pair_and_session_exact_lifetimes(tmp_path, monkeypatch):
+    monkeypatch.setattr(webide, "PAIR", tmp_path / "approved")
+    monkeypatch.setattr(webide, "ROOT", tmp_path)
+    now = 1_900_000_000
+    with patch.object(webide.time, "time", return_value=now):
+        ticket = webide.issue()
+        os.utime(tmp_path / "ticket", (now - 120,) * 2)
+        assert not webide.redeem(ticket)
+        ticket = webide.issue()
+        os.utime(tmp_path / "ticket", (now - 119,) * 2)
+        session = webide.redeem(ticket)
+        assert session and not webide.redeem(ticket)
+        webide.approve(CODE)
+        for file, token, limit in (
+            (webide.PAIR, SESSION, 2 * 3600),
+            (tmp_path / "debug", session, 8 * 3600),
+        ):
+            os.utime(file, (now - limit + 1,) * 2)
+            assert webide.authorized(token)
+            os.utime(file, (now - limit,) * 2)
+            assert not webide.authorized(token)

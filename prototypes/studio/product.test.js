@@ -51,3 +51,23 @@ test('other recommendations do not show the Cloud 75 price in auto mode', async 
   assert.equal(cue('cloud75', 'live', cameraSpeech(sim), 'auto'), 'host')
   assert.equal(cue('cloud75', 'live', cameraSpeech(sim), 'top'), 'top')
 })
+
+test('ask about an ambiguous keyboard range before retrieving or recommending products', () => {
+  const library = require('./library.js')
+  for (const text of ['静音键盘100-200', '推荐键盘 100 ～ 200？','100到200']) {
+    assert.equal(library.search(keyboardShow.title,text).some(hit=>hit.product),false)
+    const sim = new AgentSimulation(keyboardShow,false)
+    sim.start()
+    sim.send('小林',text)
+    while (!sim.current?.isReply && sim.time<30000) sim.tick(50)
+    const answer = sim.current?.letters.join('')
+    assert.match(answer,/预算.*？/)
+    assert.doesNotMatch(answer,/云雀|白桦|模拟价/)
+  }
+  assert.equal(library.budget('预算100-200'),200)
+  assert.equal(library.budget('两百六十九元'),269)
+  for (const text of ['75-98配列','配列75-98','咖啡 15-20 克','水温90-95度','预算100-200','100-200元']) {
+    assert.equal(library.ambiguousBudget(keyboardShow.title,text),false)
+  }
+  assert.equal(library.ambiguousBudget(scenes[1].title,'咖啡15-20'),false)
+})

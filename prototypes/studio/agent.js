@@ -373,6 +373,8 @@ class AgentSimulation extends BaseSimulation {
     this.notBefore = this.time + 1000
     this.log('观察 · ' + reason + ' · ' + input.changes)
     if (!turn.online) {
+      // A failed recording has no trustworthy word boundary. Do not replay it or count it as done.
+      if (this.failedChapter) input.plan = input.plan.filter(step => step !== this.failedChapter)
       this.receive(turn, demoDecision(input, this.scene, this.audience))
       return
     }
@@ -963,6 +965,10 @@ function chooseDemoAction(input, scene) {
     const step = pending[0]
     const line = scene.script[scene.chapters.indexOf(step)]
     return line ? action('讲解' + step, speak(line, step)) : action('恢复围巾讲稿', arrange(plan))
+  }
+  const unclear = messages.find(m => Shelf.ambiguousBudget(input.topic,m.text))
+  if (unclear) {
+    return action('先确认数字范围的含义', speak('这个区间指的是预算吗？请告诉我最高可以接受多少元。', null, unclear.ids))
   }
   const promised = memory.includes('待办：' + compare)
   const select = wanted || messages[0]

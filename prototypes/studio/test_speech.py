@@ -89,6 +89,53 @@ class SpeechTests(unittest.TestCase):
             with TestClient(app, base_url=ORIGIN) as client:
                 self.assertEqual(client.get("/").text, "regular")
 
+    def test_cabin_entry_and_product_with_offline_model_and_port_override(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(local, "ROOT", Path(tmp)),
+            patch.object(local.speech, "kokoro"),
+            patch.object(local.uvicorn, "run") as run,
+        ):
+            root = Path(tmp)
+            (root / "index.html").write_text("regular")
+            dist = root / "dist"
+            dist.mkdir()
+            (dist / "avatar.js").touch()
+            (dist / "cloud75.glb").write_bytes(b"keyboard")
+            (dist / "cabin.html").write_text("private")
+            for options, port, home in [
+                ([], 8113, "regular"),
+                (["--port", "8115"], 8115, "regular"),
+                (["--cabin"], 8116, "private"),
+                (["--cabin", "--port", "8117"], 8117, "private"),
+            ]:
+                local.main(["--voice", "kokoro", *options])
+                self.assertEqual(run.call_args.kwargs["port"], port)
+                self.assertEqual(run.call_args.kwargs["host"], "127.0.0.1")
+                app = run.call_args.args[0]
+                with TestClient(app, base_url=f"http://127.0.0.1:{port}") as client:
+                    self.assertEqual(client.get("/").text, home)
+                    caps = client.get("/api/brain").json()
+                    self.assertEqual(caps["product"], "cloud75")
+                    self.assertFalse(caps["online"])
+                    self.assertNotIn("model", caps)
+                    self.assertEqual(client.get("/dist/cabin.html").status_code, 404)
+                    self.assertEqual(client.get("/cloud75.glb").content, b"keyboard")
+
+    def test_cabin_cli_rejects_missing_inputs_before_loading_models(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(local, "ROOT", Path(tmp)),
+            patch.object(local.speech, "kokoro") as synth,
+            patch.object(local, "configured_model") as provider,
+            patch("sys.stderr"),
+        ):
+            for options in ([], ["--voice", "kokoro"]):
+                with self.assertRaises(SystemExit):
+                    local.main(["--cabin", *options])
+            synth.assert_not_called()
+            provider.assert_not_called()
+
     def test_studio_scenery_is_local_to_the_avatar_bundle(self):
         assets = {"dusk.webp": "image/webp", "microphone.svg": "image/svg+xml"}
         with TemporaryDirectory() as tmp:

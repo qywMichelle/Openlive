@@ -17,7 +17,11 @@ const bundle = execFileSync(join(modules,'.bin/esbuild'),['studio.mjs','--bundle
   cwd:here,env:{...process.env,NODE_PATH:modules},encoding:'utf8',maxBuffer:4000000
 })
 const assets = {wear:bytes(wear),hold:bytes(hold),source:bytes(source),glb:bytes(join(dist,'scarf.glb'))}
-const home = text('index.html').replace('v0.9','v0.9 · 雪屋试播').replace('模拟直播间 · OpenLive Studio','圣诞雪屋 · OpenLive 直播间')
+const template = text('index.html')
+for (const marker of ['<script src="app.js"></script>', '<link rel="stylesheet" href="studio.css">', 'src="room.svg"']) {
+  if (template.split(marker).length !== 2) throw Error('Unexpected Studio template: ' + marker)
+}
+const home = template.replace('模拟直播间 · OpenLive Studio','圣诞雪屋 · OpenLive 直播间')
 function pack(data) {
   return home.replace('<script src="app.js">',()=>script('globalThis.snowAssets='+JSON.stringify(data)) + script(bundle) + '<script src="app.js">')
 }
@@ -31,12 +35,18 @@ if (process.env.OPENLIVE_MODELS) {
     ['-B',join(here,'preview_audio.py'),process.env.OPENLIVE_MODELS,audio],
     {input:JSON.stringify(lines),stdio:['pipe','inherit','inherit']})
 }
-assets.clips = JSON.parse(readFileSync(audio,'utf8'))
-if (!lines.every(line => assets.clips[line])) throw Error('Rebuild speech with OPENLIVE_MODELS')
+const cached = JSON.parse(readFileSync(audio,'utf8'))
+if (!lines.every(line => cached[line]?.trim().endsWith('{"done":true}'))) {
+  throw Error('Rebuild speech with OPENLIVE_MODELS')
+}
+assets.clips = Object.fromEntries(lines.map(line => [line,cached[line]]))
 if (avatar) assets.avatar = bytes(avatar)
 const html = pack(assets)
   .replace('<link rel="stylesheet" href="studio.css">',()=>'<style>'+text('studio.css')+'</style>')
   .replace('src="room.svg"',()=> 'src="data:image/svg+xml;base64,' + bytes(join(studio,'room.svg')) + '"')
   .replace(/<script src="([a-z]+\.js)"><\/script>/g,(_,file)=>script(text(file)))
+if (html.includes('<script src=') || html.includes('href="studio.css"') || html.includes('src="room.svg"')) {
+  throw Error('Standalone Studio still depends on external assets')
+}
 writeFileSync(out,html,{mode:0o600})
 writeFileSync(join(studio,'dist/cabin.html'),cabinHome,{mode:0o600})

@@ -171,3 +171,52 @@ test('a decoder stall before the first subtitle releases the video and cannot le
   assert.equal(video.running,false)
   assert.equal(video.removed,true)
 })
+
+test('the offline agent answers an interruption and resumes the same take at its media position', () => {
+  for (const manual of [false,true]) {
+    const sim = new AgentSimulation(cabin,false)
+    const video = videoStub()
+    let count = 0
+    sim.voice = bindTakes({play:()=>null,pause(){}},cabin,new Map([[0,{video}]]),
+      {append(){count++}},assert.fail)
+    sim.start()
+    video.currentTime = 3.21
+    sim.tick(150)
+    if (manual) {
+      sim.takeover()
+      sim.release()
+    } else {
+      sim.send('小林','标签在哪里？')
+      sim.finish('打断')
+    }
+    assert.equal(video.running,false)
+    for(let i=0;i<300 && count<2;i++) sim.tick(50)
+    if (!manual) assert.equal(sim.review().answered,1)
+    assert.equal(count,2)
+    assert.equal(video.currentTime,3.21)
+    assert.equal(video.running,true)
+    sim.stop()
+    assert.equal(video.running,false)
+  }
+})
+
+test('a failed partial take never becomes a fresh caption or a completed chapter', () => {
+  for (const time of [.01,4]) {
+    const sim = new AgentSimulation(cabin,false)
+    const video = videoStub()
+    sim.voice = bindTakes({play:assert.fail,pause(){}},cabin,new Map([[0,{video}]]),
+      {append(){}},assert.fail)
+    sim.start()
+    video.currentTime = time
+    video.error = {code:3}
+    sim.tick(100)
+    assert.equal(sim.current,null)
+    assert.equal(sim.standby,true)
+    assert.equal(sim.voiceFailed,true)
+    assert.equal(video.running,false)
+    assert.equal(sim.resumeDecisions(),true)
+    sim.tick(1500)
+    assert.equal(sim.current?.step,cabin.chapters[1])
+    assert.deepEqual(sim.done,[])
+  }
+})

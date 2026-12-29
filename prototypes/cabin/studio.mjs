@@ -108,10 +108,13 @@ function paint() {
     shot = next
     start = t
     canvas.classList.toggle('draggable',shot === 'model' && !!view)
-    const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
-    status.textContent = recorded && lock === 'auto' ? '本地口播视频 · 原声'
-      : label + (recorded ? ' · 视频原声' : ' · 合成旁白')
-    canvas.setAttribute('aria-label',status.textContent)
+  }
+  const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
+  const sound = recorded ? ' · 视频原声' : !active.current ? '' : track ? ' · 合成旁白' : ' · 仅字幕'
+  const description = recorded && lock === 'auto' ? '本地口播视频 · 原声' : label + sound
+  if (status.textContent !== description) {
+    status.textContent = description
+    canvas.setAttribute('aria-label',description)
   }
   if (recorded && lock === 'auto') return
   const elapsed = t - start

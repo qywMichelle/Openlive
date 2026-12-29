@@ -41,7 +41,10 @@ export class RecordedTrack {
       this.replaced = this.fallback()
       if (this.replaced) return this.replaced.progress()
     }
-    if (failed) this.stop()
+    if (failed) {
+      this.partialFailure = this.time > 0
+      this.stop()
+    }
     const done = ended && !failed
     const visible = done ? this.length : Math.floor(this.length * Math.min(1, currentTime/duration))
     return { visible, played:done ? this.length : 0, remaining:Math.max(0,duration-currentTime)*1000, done, failed:!!failed }
@@ -53,23 +56,27 @@ export class RecordedTrack {
     this.stopped = true
     this.attempt++
     this.video.pause()
+    this.onStop?.(this.video.ended ? 0 : this.video.currentTime)
     this.video.remove()
   }
 }
 
 export function bindTakes(voice, scene, takes, stage, warn) {
+  // One binding per rehearsal. Never transfer playheads to another rehearsal.
+  const positions = new Map()
   let recording
   return {
     play(text, turn) {
       const take = takes.get(chapterFor(scene,text,turn))
       if (!take) return voice.play(text)
       const video = take.video
-      video.currentTime = 0
+      video.currentTime = positions.get(take) || 0
       stage.append(video)
       recording = new RecordedTrack(video,[...text].length,() => {
         warn('视频未能播放，本段改用原讲解。')
         return voice.play(text)
       })
+      recording.onStop = time => positions.set(take,time)
       return recording
     },
     pause(value) {
@@ -77,6 +84,16 @@ export function bindTakes(voice, scene, takes, stage, warn) {
       recording?.pause(value)
     }
   }
+}
+
+// Video metadata alone cannot distinguish a silent clip from a usable narration.
+async function checkSound(file) {
+  const context = new OfflineAudioContext(1, 1, 16000)
+  const audio = await context.decodeAudioData(await file.arrayBuffer())
+  for (let i = 0; i < audio.numberOfChannels; i++) {
+    if (audio.getChannelData(i).some(sample => Math.abs(sample) > .001)) return
+  }
+  throw Error('未检测到有效原声，请检查音轨。')
 }
 
 export function installTakes(scene,stage) {
@@ -136,11 +153,24 @@ export function installTakes(scene,stage) {
         video.src = url
       })
       if (busy || !video.videoWidth || !(video.duration > 0 && Number.isFinite(video.duration))) throw Error()
+      clearTimeout(timer)
+      // Decoding uses the entire file in memory. Bound the cost per chapter.
+      if (file.size > 256 * 1024 * 1024 || video.duration > 180) {
+        message = '请选取 3 分钟以内、不超过 256 MB 的单章视频。'
+        throw Error()
+      }
+      try {
+        await checkSound(file)
+      } catch (error) {
+        message = '未检测到可解码的原声，请检查音轨。'
+        throw error
+      }
+      if (busy) throw Error()
       clear(i)
       takes.set(i,{ video, url, name:file.name })
     } catch {
       URL.revokeObjectURL(url)
-      message = busy ? '试播已开始，本次选择未生效。' : '无法读取视频，请使用浏览器可播放的 MP4 或 WebM。'
+      message ||= busy ? '试播已开始，本次选择未生效。' : '无法读取视频，请使用浏览器可播放的 MP4 或 WebM。'
     } finally {
       clearTimeout(timer)
       video.onloadeddata = video.onerror = null

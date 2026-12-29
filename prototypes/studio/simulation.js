@@ -192,7 +192,8 @@ class Simulation {
         this.voice = null
         this.voiceFailed = true
         this.log('语音不可用 · 本场切换字幕')
-        if (visible) this.finish('语音中断')
+        if (turn.track.partialFailure) this.failedChapter = turn.step || turn.label
+        if (visible || turn.track.partialFailure) this.finish('语音中断')
         else {
           turn.track = null
           turn.start = this.time

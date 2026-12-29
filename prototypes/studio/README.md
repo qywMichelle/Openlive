@@ -1,7 +1,41 @@
-# OpenLive Agent v0.7.2 · Studio 本地数字人试播
+# OpenLive Agent v0.9 · Studio 本地数字人试播
 
 本版让小麦用中文口播，3D 形象会眨眼、呼吸，随播放音量开合嘴巴。先用离线 Agent 即可试播，
-无需密钥。直接打开 index.html 或导出的单页仍可使用字幕版。所有模式都不推流，商品和价格均为虚构。
+无需密钥。直接打开 index.html 或导出的单页仍可使用字幕版。所有模式都不推流。键盘和咖啡为模拟商品，围巾只演示搭配，不提供售价或购买承诺。
+
+## 雪屋试播与离线打包
+
+SYNC-03 先验收一场围巾讲解。雪屋有五章、原图特写、三维围法、可选 VRM 讲解员和本地视频。本场选择离线 Agent 或固定讲稿，切入时退出在线决策。普通房间仍可选配外部模型。未授权的图片、模型、录音和打包结果不得提交或上传。
+
+在仓库根目录执行下列命令。先按下文安装 Studio 依赖并构建浏览器模块。MODELS 指向已有 Kokoro 和 avatar.vrm 的目录。WEAR、HOLD、PHOTO 分别为本机授权的试戴 PNG、手持 PNG 和商品原图 AVIF 的绝对路径。输出使用本工作区的忽略目录，复建会更新相应文件。
+
+```sh
+umask 077
+mkdir -p dist
+S=prototypes/studio
+PY="$S/.venv/bin/python"
+"$PY" -B scripts/cabin_scarf.py
+OPENLIVE_MODELS="$MODELS" node prototypes/cabin/build-studio.mjs   "$WEAR" "$HOLD" "$PHOTO" dist/OpenLive-Studio.html "$MODELS/avatar.vrm"
+"$PY" -B prototypes/cabin/narrate.py "$MODELS" dist
+node prototypes/cabin/build.mjs "$WEAR" "$HOLD" "$PHOTO" dist/OpenLive-SnowCabin.html
+"$PY" -B "$S/local.py" --llm offline --voice kokoro --models-dir "$MODELS" --cabin
+```
+
+仅最后一行启动本地服务。打开 http://127.0.0.1:8116/ 。显式 --port 优先。省略 --cabin 时不会挂载私人首页。带语音默认 8113，旧版无语音默认 8111 并保留 QS 行为，离线时显式传 --llm offline。
+
+- 开始试播，发送「标签在哪里？」并打断。看是否先回答并切到原图，再继续讲解。询问价格应收到未提供售价的答复。试试「3D 围法」、拖动、暂停、人工接管和交还。
+- 本地口播只替换整章匹配的台词。请用可解码的带声视频，每段最长 3 分钟、最大 256 MB。浏览器在本地解码检查音轨，需要人工核对台词和授权。选镜时保留原声。打断或接管后按媒体时间续播，重开一场从头播放，刷新清除绑定。起播失败回退一次，部分播放失败会提示并跳过该章，离线 Agent 暂停决策，唤醒后其余内容走字幕。
+- Studio 单文件包含五章和常见问答的预录语音。自由发言仅字幕。SnowCabin 单文件为独立录制页，使用音频时间轴。两者均含私人素材。
+
+### 可选键盘回归
+
+```sh
+"$PY" -B scripts/build_keyboard.py -- "$S/dist"
+node -e "process.stdout.write(JSON.stringify(require('./prototypes/studio/simulation.js').keyboardShow.script))" |   "$PY" -B prototypes/cabin/preview_audio.py "$MODELS" dist/keyboard-clips.json
+node scripts/build_keyboard_preview.mjs "$MODELS/avatar.vrm" dist/keyboard-clips.json dist/OpenLive-3D.html
+```
+
+商品模型加载成功后才增加「云雀 75 · 3D 专场」。键盘单文件的四章有声，问答走字幕。普通服务用 --port 8115 可默认选云雀，显式雪屋和手动选择优先。键盘、咖啡与雪屋共享原控制区，各场使用自己的商品库。普通导出仍可运行 python scripts/export_studio.py > dist/OpenLive-Ordinary.html。
 
 ## 首次运行
 

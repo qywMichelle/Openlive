@@ -116,11 +116,19 @@ const StudioLibrary = (() => {
     return !!quote && Number(quote[1]) === Number(price.match(/\d+/)[0])
   }
 
+  function ambiguousBudget(topic, text) {
+    if (topic !== '机械键盘选购指南' || typeof text !== 'string' || budget(text) !== null) return false
+    const q = normalize(text)
+    return !/配列|键位|键数|咖啡|水温/.test(q) &&
+      /(?:^|[^\d])\d{1,5}(?:-|~|至|到|–|—)\d{1,5}(?:左右|推荐|怎么选|可以吗)?[?。!]*$/.test(q)
+  }
+
   function search(topic, query) {
     const shelf = shelves.get(topic)
     if (!shelf || typeof query !== 'string' || !query.trim()) return []
     const q = normalize(query)
     if (topic === '机械键盘选购指南' ? /咖啡|滤杯|滤纸/.test(q) : /键盘|键帽|轴体/.test(q)) return []
+    if (ambiguousBudget(topic, query)) return []
     const cap = budget(query) ?? Infinity
     const shopping = cap !== Infinity || /价格|价钱|多少钱|便宜|比价|性价比|推荐|哪款|选购/.test(q)
     const compare = q.includes('比较') || q.includes('两款')
@@ -151,7 +159,7 @@ const StudioLibrary = (() => {
     return scored.slice(0, 3).map(row => row.hit)
   }
 
-  return { products, cards, search, budget, validQuote }
+  return { products, cards, search, budget, ambiguousBudget, validQuote }
 })()
 
 if (typeof module !== 'undefined') module.exports = StudioLibrary

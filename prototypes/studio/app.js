@@ -47,7 +47,8 @@ async function refreshBrain() {
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
   researchAvailable = research
-  onlineOption.disabled = !online
+  onlineOption.dataset.available = String(online)
+  onlineOption.disabled = !online || !!sim.scene.cabin
   onlineOption.textContent = online ? (modelName ? '模型 · ' + modelName : '模型 Agent') : '模型 · 未连接'
   if (!online && brain.value === 'ai') brain.value = 'agent'
   render()
@@ -61,7 +62,8 @@ const cast = byId('cast')
 let currentAvatar = ''
 cast.onchange = () => loadAvatar(cast.value)
 
-let productView
+let productView, sceneChosen = false
+scene.addEventListener('change', () => { sceneChosen = true })
 async function setupProduct() {
   const initial = sim
   try {
@@ -69,7 +71,8 @@ async function setupProduct() {
     productView = await mountProduct(stage, byId('shots'), preview?.productURL)
     scenes.push(keyboardShow)
     scene.add(new Option('云雀 75 · 3D 专场', keyboardShow.id))
-    if (!cabin && (preview || location.port === '8115') && sim === initial && sim.phase === 'ready' && !scene.selectedIndex &&
+    const keyboardEntry = !cabin && (preview || location.port === '8115')
+    if (keyboardEntry && !sceneChosen && sim === initial && sim.phase === 'ready' && !scene.selectedIndex &&
         goal.value === defaultGoal(sim.scene) && brain.value === 'agent' && !text.value) {
       scene.selectedIndex = scenes.length - 1
       auto.checked = false
@@ -159,7 +162,7 @@ avatarFile.onchange = () => {
     setText('avatarState', '请选择 64 MB 以内的 VRM')
     return
   }
-  loadAvatar(URL.createObjectURL(file))
+  loadAvatar(preview ? file : URL.createObjectURL(file))
 }
 audioOn.onchange = () => render()
 
@@ -400,7 +403,7 @@ function renderPlan() {
   const agent = sim instanceof AgentSimulation
   const steps = agent ? sim.plan : sim.scene.chapters
   const active = agent ? sim.current?.step : sim.current?.label
-  const done = agent ? sim.done : steps.slice(0, sim.next)
+  const done = agent ? sim.done : steps.slice(0, sim.next).filter(step => step !== sim.failedChapter)
   const key = JSON.stringify([steps, done, active])
   if (key !== planKey) {
     planKey = key
@@ -438,10 +441,10 @@ function render() {
   if (VoiceOutput) {
     rate.disabled = active ? !!output : audioOn.checked && previewVoice()
     if (rate.disabled) rate.value = '1'
-    const state = sim.voiceFailed ? '语音中断 · 已切换字幕'
+    const state = sim.failedChapter ? '视频中断 · 跳过本章，后续仅字幕' : sim.voiceFailed ? '语音中断 · 已切换字幕'
       : !(active ? output : audioOn.checked) ? '仅字幕'
       : paused ? '已暂停' : recorded ? '本地视频 · 原声' : current?.track ? current.visible ? '播放中' : '正在合成…'
-      : preview ? current ? '本句仅字幕' : '讲稿与常见问答有声 · 自由发言仅字幕'
+      : preview ? current ? '本句仅字幕' : sim.scene.product ? '讲稿有声 · 问答仅字幕' : '讲稿与常见问答有声 · 自由发言仅字幕'
       : '本地合成 · 1 倍速'
     byId('audioState').classList.toggle('warning', !!sim.voiceFailed)
     setText('audioState', state)
@@ -511,6 +514,9 @@ function reset() {
   output?.dispose()
   output = null
   const selected = scenes[scene.selectedIndex]
+  document.title = (selected.product ? '云雀 75 · 3D 专场' : selected.title) + ' · OpenLive Studio'
+  onlineOption.disabled = !!selected.cabin || onlineOption.dataset.available !== 'true'
+  if (selected.cabin && brain.value === 'ai') brain.value = 'agent'
   const fixed = brain.value === 'mock'
   sim = fixed ? new Simulation(selected, auto.checked)
     : new AgentSimulation(selected, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? decide : null, assistant(), chatHelper.checked, () => performance.now())
@@ -528,8 +534,8 @@ function reset() {
   }
   const questions = [...selected.questions]
   if (selected.cabin) questions.push('流苏是什么颜色？', '怎么搭配大衣？')
-  else if (!fixed && chatHelper.checked) questions.unshift(selected.title === scenes[0].title ? '云雀多少钱？' : '晨雾多少钱？')
-  if (!fixed && !selected.product && selected.title === scenes[0].title) questions.unshift('稍后对比两款静音键盘？')
+  else if (!fixed && chatHelper.checked) questions.unshift((selected.id === 'keyboard' || selected.id === 'cloud75') ? '云雀多少钱？' : '晨雾多少钱？')
+  if (!fixed && selected.id === 'keyboard') questions.unshift('稍后对比两款静音键盘？')
   byId('quick').replaceChildren(...questions.map(question => {
     const btn = element('button', '', question)
     btn.type = 'button'
