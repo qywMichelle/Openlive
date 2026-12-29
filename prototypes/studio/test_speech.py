@@ -38,6 +38,35 @@ class SpeechTests(unittest.TestCase):
             self.assertEqual(response.status_code, 403)
         self.synth.assert_not_called()
 
+    def test_product_requires_bundle_voice_and_local_asset(self):
+        with TemporaryDirectory() as tmp, patch.object(local, "ROOT", Path(tmp)):
+            dist = Path(tmp) / "dist"
+            dist.mkdir()
+            model = dist / "cloud75.glb"
+            for bundle, asset, voice in [(0, 1, 1), (1, 0, 1), (1, 1, 0), (1, 1, 1)]:
+                if bundle:
+                    (dist / "avatar.js").touch()
+                if asset:
+                    model.write_bytes(b"keyboard")
+                else:
+                    model.unlink(missing_ok=True)
+                app = local.create_app(
+                    None, None, voice=self.voice if voice else None, address=ADDRESS
+                )
+                with TestClient(app, base_url=ORIGIN) as client:
+                    caps = client.get("/api/brain").json()
+                    response = client.get("/cloud75.glb")
+                    if bundle and asset and voice:
+                        self.assertEqual(caps["product"], "cloud75")
+                        self.assertEqual(response.content, b"keyboard")
+                        self.assertEqual(response.headers["content-type"], "model/gltf-binary")
+                        model.unlink()
+                        self.assertEqual(client.get("/cloud75.glb").status_code, 404)
+                    else:
+                        self.assertNotIn("product", caps)
+                        self.assertEqual(response.status_code, 404)
+                    self.assertEqual(client.get("/other.glb").status_code, 404)
+
     def test_studio_scenery_is_local_to_the_avatar_bundle(self):
         assets = {"dusk.webp": "image/webp", "microphone.svg": "image/svg+xml"}
         with TemporaryDirectory() as tmp:

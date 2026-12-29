@@ -297,11 +297,11 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
 #avatarState { margin-left:auto }
 #pickAvatar { color:var(--violet); border:1px solid #dcd6f7; padding:4px 9px; border-radius:8px; background:white }
 #media .warning { color:#9a4312 }
-#stage:not(.dusk):has(canvas:not([hidden])) #subtitle { bottom:3%; padding:6px 12px; font-size:clamp(12px,1.25vw,16px) }
+#stage:not(.dusk):has(#avatarCanvas:not([hidden])) #subtitle { bottom:3%; padding:6px 12px; font-size:clamp(12px,1.25vw,16px) }
 @media(max-width:600px) {
   #media { gap:6px 9px; padding:8px 10px; font-size:12px }
   #avatarState { margin-left:0 }
-  #stage:not(.large):has(canvas:not([hidden])) { aspect-ratio:1.4 }
+  #stage:not(.large):has(#avatarCanvas:not([hidden])) { aspect-ratio:1.4 }
 }
 
 #cast, #backdrop { background:white; border:1px solid #dcd6f7; border-radius:8px; padding:4px 6px }
@@ -328,4 +328,27 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
     background-position:center, right 0 bottom 16cqh, center;
   }
   #stage.dusk #subtitle { font-size:clamp(15px,4.8cqw,32px) }
+}
+
+/* Product lens. Keep the presenter in view and reserve the bottom for speech. */
+#productStage { position:absolute; inset:0; background:radial-gradient(ellipse at 30% 18%,#fff7ea,#e2def0 63%,#bbb4d7) }
+#productCanvas { width:80%; height:84%; position:absolute; top:7%; border-radius:0 3cqw 3cqw 0; touch-action:pan-y; cursor:grab }
+#productCanvas:active { cursor:grabbing }
+#stage.showProduct { container-type:size }
+#stage.showProduct::after { display:none }
+#stage.showProduct #avatarCanvas { inset:auto 2% 20% auto; width:20%; height:55%; border-radius:10cqw; background:linear-gradient(#c0b0e1,#7165a1); border:2px solid #ffffffb0 }
+.showProduct .overlay { pointer-events:none }
+.showProduct #zoom { pointer-events:auto }
+#stage.showProduct #subtitle { bottom:3%; font-size:clamp(12px,2cqw,24px); background:#1b1635dd; text-shadow:none; -webkit-text-stroke:0; padding:.7cqw 1.6cqw; max-width:94% }
+.productInfo { position:absolute; left:26%; right:10%; top:5%; display:flex; align-items:center; gap:1.6cqw; color:#362954; font-size:clamp(11px,1.85cqw,24px); pointer-events:none }
+.productInfo strong { font-size:1.38em }
+.productInfo small { color:#514266; margin-left:auto; font-size:1em; font-weight:600 }
+#shots { display:flex; gap:5px; flex-wrap:wrap; align-items:center; padding:9px 12px; border-bottom:1px solid var(--line) }
+#shots button { padding:5px 10px; font-size:13px; border-radius:8px; color:#574f74 }
+#shots button:hover { background:#eeeafa }
+#shots button[aria-pressed=true] { color:white; background:#6945ee }
+#shots button:disabled { opacity:.6 }
+@container (max-width:560px) {
+  .productInfo { left:auto; right:14%; gap:2cqw }
+  .productInfo small { display:none }
 }

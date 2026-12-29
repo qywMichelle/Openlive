@@ -54,7 +54,28 @@ const cast = byId('cast')
 let currentAvatar = ''
 cast.onchange = () => loadAvatar(cast.value)
 
+let productView
+async function setupProduct() {
+  const initial = sim
+  try {
+    const { mountProduct } = await import('./avatar.js')
+    productView = await mountProduct(stage, byId('shots'))
+    scenes.push(keyboardShow)
+    scene.add(new Option('云雀 75 · 3D 专场'))
+    if (sim === initial && sim.phase === 'ready' && !scene.selectedIndex &&
+        goal.value === defaultGoal(sim.scene) && brain.value === 'agent' && !text.value) {
+      scene.selectedIndex = scenes.length - 1
+      auto.checked = false
+      scene.onchange()
+    }
+    render()
+  } catch {
+    byId('media').append(element('span', 'warning', '商品加载失败，可继续普通试播'))
+  }
+}
+
 async function setupMedia(info) {
+  if (info.product === 'cloud75') setupProduct()
   mediaRequested = true
   byId('media').hidden = false
   setText('voiceName', info.voice === 'kokoro' ? 'Kokoro 语音' : 'Qwen · ' + info.voice)
@@ -409,6 +430,7 @@ function render() {
     byId('audioState').classList.toggle('warning', !!sim.voiceFailed)
     setText('audioState', state)
   }
+  productView?.update(sim)
   stage.dataset.phase = phase
   setText('state', live && sim.manual ? '人工接管' : captions[phase])
   byId('clock').textContent = clock(sim.time)
@@ -488,8 +510,8 @@ function reset() {
     researchKey = null
   }
   const questions = [...selected.questions]
-  if (!fixed && chatHelper.checked) questions.unshift(selected === scenes[0] ? '云雀多少钱？' : '晨雾多少钱？')
-  if (!fixed && selected === scenes[0]) questions.unshift('稍后对比两款静音键盘？')
+  if (!fixed && chatHelper.checked) questions.unshift(selected.title === scenes[0].title ? '云雀多少钱？' : '晨雾多少钱？')
+  if (!fixed && !selected.product && selected.title === scenes[0].title) questions.unshift('稍后对比两款静音键盘？')
   byId('quick').replaceChildren(...questions.map(question => {
     const btn = element('button', '', question)
     btn.type = 'button'

@@ -59,6 +59,15 @@ def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRE
         avatar = speech.MODELS / "avatar.vrm"
         if bundle.is_file():
             media["avatar"] = avatar.is_file()
+            product = ROOT / "dist/cloud75.glb"
+            if product.is_file():
+                media["product"] = "cloud75"
+
+                @app.get("/cloud75.glb")
+                async def keyboard():
+                    if not product.is_file():
+                        raise HTTPException(404)
+                    return FileResponse(product, media_type="model/gltf-binary")
 
             cast = {
                 key: label
