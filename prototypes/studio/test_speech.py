@@ -67,6 +67,28 @@ class SpeechTests(unittest.TestCase):
                         self.assertEqual(response.status_code, 404)
                     self.assertEqual(client.get("/other.glb").status_code, 404)
 
+    def test_cabin_requires_explicit_local_opt_in(self):
+        with TemporaryDirectory() as tmp, patch.object(local, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            (root / "index.html").write_text("regular")
+            (root / "dist").mkdir()
+            private = root / "dist/cabin.html"
+            private.write_text("cabin")
+            for opt_in, voice, expected in [
+                (False, self.voice, "regular"),
+                (True, None, "regular"),
+                (True, self.voice, "cabin"),
+            ]:
+                app = local.create_app(None, None, voice=voice, address=ADDRESS, cabin=opt_in)
+                with TestClient(app, base_url=ORIGIN) as client:
+                    self.assertEqual(client.get("/").text, expected)
+                    self.assertEqual(client.get("/dist/cabin.html").status_code, 404)
+                    self.assertEqual(client.get("/cabin.html").status_code, 404)
+                    self.assertEqual(client.get("/", headers={"host": "invalid"}).status_code, 403)
+            private.unlink()
+            with TestClient(app, base_url=ORIGIN) as client:
+                self.assertEqual(client.get("/").text, "regular")
+
     def test_studio_scenery_is_local_to_the_avatar_bundle(self):
         assets = {"dusk.webp": "image/webp", "microphone.svg": "image/svg+xml"}
         with TemporaryDirectory() as tmp:

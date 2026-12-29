@@ -27,6 +27,7 @@ function repetition(text, spoken) {
 }
 
 function defaultGoal(scene) {
+  if (scene.goal) return scene.goal
   if (scene.product) return '展示云雀 75 的紧凑配列、静音线性轴和空格键，说明模拟价格。'
   return scene.title === '机械键盘选购指南'
     ? '帮新手挑选第一把机械键盘，结合观众的使用场景和预算给建议。'
@@ -94,7 +95,7 @@ class AgentSimulation extends BaseSimulation {
     this.prepared = null
     this.wakeAt = null
     this.notBefore = this.observed = this.serial = this.batch = 0
-    this.products = Shelf.products(this.scene.title)
+    this.products = this.scene.products || Shelf.products(this.scene.title)
     this.desk = new AssistantDesk(this.scene.title, decide ? assist : null)
     this.helper = chatEnabled ? new ChatTools.ChatHelper(this.scene.title) : null
     this.lastAudienceTime = 0
@@ -910,8 +911,9 @@ function chooseDemoAction(input, scene) {
   const topic = demos.find(([pattern]) => pattern.test(goal))?.[1] ||
     (keyboard ? '三种连接怎么选' : '如何比较两种水温')
   const extra = cards.find(card => card.title === topic)
-  const plan = scene.product ? scene.chapters.slice() : [intro, ...(swap.test(goal) ? [next, basics] : [basics, next]), extra.title, wrap]
-  if (!scene.product && focus.test(goal)) plan.splice(1, 0, compare)
+  const scripted = scene.cabin || scene.product
+  const plan = scripted ? scene.chapters.slice() : [intro, ...(swap.test(goal) ? [next, basics] : [basics, next]), extra.title, wrap]
+  if (!scripted && focus.test(goal)) plan.splice(1, 0, compare)
   const opened = done.length > 0 || input.covered.length > 0
   if (opened && !done.includes(intro)) plan.shift()
   function speak(text, step, reply_to = []) {
@@ -932,7 +934,7 @@ function chooseDemoAction(input, scene) {
   const action = (summary, ...calls) => ({ summary, calls })
   if (input.speaking && input.reason !== '准备下一段') return action('等待当前讲解结束', wait(2))
   if (!input.plan.length || input.reason === '切换离线') {
-    const opening = !scene.product && focus.test(goal)
+    const opening = !scripted && focus.test(goal)
       ? '大家好，我是小麦！今天先做一次' + compare + '。大家平时最在意哪一点？'
       : scene.script[0]
     const calls = [arrange(plan)]
@@ -951,6 +953,17 @@ function chooseDemoAction(input, scene) {
   }
   const wanted = messages.find(m => focus.test(m.text))
   const pending = input.plan.filter(title => !done.includes(title) && title !== input.speaking?.step)
+  if (scene.cabin) {
+    const question = messages[0]
+    if (question) {
+      const reply = scene.replies.find(([pattern]) => pattern.test(question.text))?.[1] || scene.fallback
+      return action('根据围巾提问切换镜头', speak(reply, null, question.ids))
+    }
+    if (!pending.length) return action('等待新的围巾问题', wait(30))
+    const step = pending[0]
+    const line = scene.script[scene.chapters.indexOf(step)]
+    return line ? action('讲解' + step, speak(line, step)) : action('恢复围巾讲稿', arrange(plan))
+  }
   const promised = memory.includes('待办：' + compare)
   const select = wanted || messages[0]
   const follow = select && /适合我|我选哪|推荐|哪款|哪种|买哪|选哪|帮我[选挑]|想买|想要|办公|静音|选购|想换|入手|游戏用|买一/.test(select.text)

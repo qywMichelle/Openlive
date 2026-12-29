@@ -25,7 +25,7 @@ PORT = 8111
 ADDRESS = f"{HOST}:{PORT}"
 
 
-def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRESS):
+def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRESS, cabin=False):
     # Keep the original positional QS/offline entry point for existing launchers.
     if endpoint is not None or key is not None:
         if model is not None or not endpoint:
@@ -161,6 +161,8 @@ def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRE
 
     @app.get("/")
     async def home():
+        if cabin and voice and (ROOT / "dist/cabin.html").is_file():
+            return FileResponse(ROOT / "dist/cabin.html")
         return FileResponse(ROOT / "index.html")
 
     @app.get("/{name}")
@@ -195,7 +197,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--voice", choices=("kokoro", "Vivian", "Serena"))
     parser.add_argument(
-        "--port", type=int, help="Loopback port (default 8113 with voice, 8111 without)"
+        "--port",
+        type=int,
+        help="Loopback port (default 8116 for cabin, 8113 with voice, 8111 without)",
     )
     parser.add_argument("--models-dir", type=Path, help="Local avatar and speech model directory")
     group = parser.add_mutually_exclusive_group()
@@ -203,8 +207,18 @@ def main(argv=None):
     group.add_argument(
         "--deepseek", dest="llm", action="store_const", const="qs", help="Alias for --llm qs"
     )
+    parser.add_argument(
+        "--cabin", action="store_true", help="Use the local snow scene on port 8116"
+    )
     args = parser.parse_args(argv)
-    port = args.port if args.port is not None else (8113 if args.voice else PORT)
+    if args.cabin and (not args.voice or not (ROOT / "dist/cabin.html").is_file()):
+        parser.error("--cabin requires --voice and a built dist/cabin.html")
+
+    port = (
+        args.port
+        if args.port is not None
+        else (8116 if args.cabin else 8113 if args.voice else PORT)
+    )
     if not 1 <= port <= 65535:
         parser.error("Invalid loopback port")
     try:
@@ -217,7 +231,7 @@ def main(argv=None):
     if args.voice:
         engine = speech.kokoro() if args.voice == "kokoro" else speech.qwen(args.voice)
         voice = speech.Speech(args.voice, engine)
-    server = create_app(model=model, voice=voice, address=f"{HOST}:{port}")
+    server = create_app(model=model, voice=voice, cabin=args.cabin, address=f"{HOST}:{port}")
     uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)
 
 

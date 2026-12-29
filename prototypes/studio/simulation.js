@@ -1,7 +1,7 @@
 // Simulation time is measured in milliseconds. The UI owns the wall clock.
 const scenes = [
   {
-    title: '机械键盘选购指南',
+    id: 'keyboard', title: '机械键盘选购指南',
     chapters: ['开场介绍', '轴体手感', '键盘配列', '选购总结'],
     script: [
       '大家好，我是小麦！今天我们聊聊第一把机械键盘怎么选。先试手感，再看桌面空间，最后一起定预算。',
@@ -19,7 +19,7 @@ const scenes = [
     ]
   },
   {
-    title: '手冲咖啡入门',
+    id: 'coffee', title: '手冲咖啡入门',
     chapters: ['开场介绍', '准备器具', '注水技巧', '风味回顾'],
     script: [
       '欢迎来到小麦的咖啡角！今天我们一起冲一杯咖啡，从手边的器具开始，看看怎么找到自己喜欢的味道。',
@@ -39,7 +39,7 @@ const scenes = [
 
 // Share the keyboard catalogue, but keep the camera show distinct from ordinary Q&A.
 const keyboardShow = {
-  ...scenes[0], product: 'cloud75',
+  ...scenes[0], id: 'cloud75', product: 'cloud75',
   chapters: ['整机亮相', '紧凑配列', '拆看轴体', '大键试按'],
   script: [
     '大家好，我是小麦。今天来看云雀七十五。橙色的回车键，配上右上角的银色旋钮，你喜欢这个配色吗？',
@@ -90,6 +90,7 @@ class Simulation {
 
   reply({ author, text }) {
     const match = this.scene.replies.find(([pattern]) => pattern.test(text))
+    if (this.scene.cabin) return match?.[1] || this.scene.fallback
     if (match) return author + '，' + match[1]
     if (/你好|嗨|哈喽|来了|hello|hi\b/i.test(text)) return '欢迎' + author + '，很高兴见到你！今天聊的是' + this.scene.title + '。'
     const excerpt = [...text].slice(0, 14).join('') + ([...text].length > 14 ? '…' : '')
@@ -143,9 +144,9 @@ class Simulation {
     turn.pending = false
     turn.saved = null
     if (this.voice) {
-      turn.track = this.voice.play(turn.letters.join(''))
+      turn.track = this.voice.play(turn.letters.join(''), turn)
       turn.visible = 0
-      this.log('合成语音 · ' + turn.label)
+      this.log((turn.track?.video ? '本地视频 · ' : '合成语音 · ') + turn.label)
     } else this.log('开始发言 · ' + turn.label)
   }
 
