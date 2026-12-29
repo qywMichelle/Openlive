@@ -3,6 +3,7 @@ const preview = location.protocol === 'file:' && (cabin || globalThis.OpenLiveKe
 const previewVoice = () => !preview || sim.scene.id === preview.scene.id || sim.scene === preview.single
 if (cabin) scenes.push(cabin.scene)
 if (cabin?.single) scenes.push(cabin.single)
+if (cabin?.hostMode) scenes.push(cabin.hostMode)
 const byId = id => document.getElementById(id)
 const scene = byId('scene'), auto = byId('auto'), feed = byId('feed')
 const text = byId('text'), author = byId('author'), stage = byId('stage')
@@ -15,7 +16,7 @@ const onlineOption = brain.querySelector('[value=ai]')
 
 const smart = byId('smart'), web = byId('web')
 const chatHelper = byId('chatHelper')
-let researchAvailable = false
+let researchAvailable = false, cabinModel = '', normalModel = ''
 
 function assistant() {
   if (scenes[scene.selectedIndex].cabin || !researchAvailable || brain.value !== 'ai' || (!smart.checked && !web.checked)) return null
@@ -43,16 +44,22 @@ async function refreshBrain() {
       }
       online = info.online === true && info.agent === true
       if (typeof info.model === 'string') modelName = info.model
+      if (typeof info.cabinModel === 'string') cabinModel = info.cabinModel
       research = online && info.research === true
     }
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
   researchAvailable = research
-  onlineOption.dataset.available = String(online)
-  onlineOption.disabled = !online || !!sim.scene.cabin
-  onlineOption.textContent = online ? (modelName ? '模型 · ' + modelName : '模型 Agent') : '模型 · 未连接'
-  if (!online && brain.value === 'ai') brain.value = 'agent'
+  normalModel = online ? modelName || 'Agent' : ''
+  modelOption(sim.scene)
+  if (onlineOption.disabled && brain.value === 'ai') brain.value = 'agent'
   render()
+}
+
+function modelOption(selected) {
+  const name = (selected.makeHost && cabinModel) || normalModel
+  onlineOption.disabled = !name || (!!selected.cabin && !selected.makeHost)
+  onlineOption.textContent = name ? '模型 · ' + name : '模型 · 未连接'
 }
 
 let mediaRequested = false, VoiceOutput, output, unmount
@@ -169,10 +176,10 @@ audioOn.onchange = () => render()
 
 const decisionCodes = { 401:'auth', 403:'auth', 422:'invalid', 429:'limited', 502:'format', 503:'network', 504:'timeout' }
 
-async function decide(input, signal) {
+async function decide(input, signal, path = './api/decide') {
   let code
   try {
-    const response = await fetch('./api/decide', {
+    const response = await fetch(path, {
       method: 'POST', headers, body: JSON.stringify(input),
       signal: AbortSignal.any([signal, AbortSignal.timeout(location.hostname === '127.0.0.1' ? 50000 : 30000)])
     })
@@ -458,7 +465,7 @@ function render() {
   start.querySelector('use').setAttribute('href', live ? '#pause' : '#play')
   const agent = sim instanceof AgentSimulation
   byId('interrupt').disabled = !live || (!current && !sim.thinking)
-  byId('helperRow').hidden = !agent
+  byId('helperRow').hidden = !agent || !!sim.host
   chatHelper.disabled = live || paused
   setText('helperStatus', !chatHelper.checked ? '已关闭' : sim.manual ? '接管中 · 已暂停'
     : !live && !paused && sim.phase !== 'ended' ? '补答漏问和重复提问' : '已发 ' + (sim.helper?.count || 0) + ' 条文字回复')
@@ -503,6 +510,7 @@ function render() {
     else fallback.live = waiting() ? '正在听大家的提问…' : '准备继续讲解…'
   }
   if (sim.scene.cabin) fallback.ready = '圣诞雪屋 · 驼色格纹围巾'
+  if (sim.host) fallback.ready = brain.value === 'ai' ? '模型试播 · 目标和弹幕将发送给所选模型' : '雪屋自主彩排 · 本地规则与实时语音'
   if (sim.scene === cabin?.single && !audioOn.checked) fallback.ready = '仅字幕模式 · 开启视频原声与问答后可播放 C4'
   const phrase = current?.track?.caption ?? (sim.subtitle || (live && recorded ? '视频准备中…' : live && current?.track ? '正在合成语音…' : fallback[phase]))
   subtitle.hidden = !phrase
@@ -518,14 +526,16 @@ function reset() {
   output = null
   const selected = scenes[scene.selectedIndex]
   document.title = (selected.product ? '云雀 75 · 3D 专场' : selected.title) + ' · OpenLive Studio'
-  onlineOption.disabled = !!selected.cabin || onlineOption.dataset.available !== 'true'
+  modelOption(selected)
   // A fixed-script interruption skips the rest of a chapter. C4 needs resumable turns.
   const singleTake = selected === cabin?.single
-  brain.querySelector('[value=mock]').disabled = singleTake
-  if (singleTake || (selected.cabin && brain.value === 'ai')) brain.value = 'agent'
+  brain.querySelector('[value=mock]').disabled = singleTake || !!selected.makeHost
+  if ((onlineOption.disabled && brain.value === 'ai') || singleTake || (selected.makeHost && brain.value === 'mock') ||
+      (selected.cabin && !selected.makeHost && brain.value === 'ai')) brain.value = 'agent'
+  const choose = selected.makeHost ? (input,signal) => decide(input,signal,'./api/cabin/line') : decide
   const fixed = brain.value === 'mock'
   sim = fixed ? new Simulation(selected, auto.checked)
-    : new AgentSimulation(selected, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? decide : null, assistant(), chatHelper.checked, () => performance.now())
+    : new AgentSimulation(selected, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? choose : null, assistant(), chatHelper.checked, () => performance.now())
   if (!fixed) {
     const products = Object.entries(sim.products)
     setText('productCount', products.length + ' 款')
@@ -555,7 +565,7 @@ function reset() {
 
 scenes.forEach(s => scene.add(new Option(s.title, s.id)))
 if (cabin) {
-  scene.selectedIndex = scenes.indexOf(cabin.single || cabin.scene)
+  scene.selectedIndex = scenes.indexOf(cabin.hostMode || cabin.single || cabin.scene)
   auto.checked = false
 }
 for (const select of [author, viewer]) {

@@ -1,6 +1,11 @@
-# OpenLive v0.9 · 雪屋首章媒体切换复验通过
+# OpenLive v0.9 · 雪屋自主试播待真实模型联调
 
-2026-12-29。当前测试分支 test/ava-07-cabin-routing。
+2026-12-29。本地工作区 .worktrees/ava-12，分支 feat/ava-12-cabin-host，从 b62bebd 建立。见 [AVA-12 运行和复验](docs/tasks/ava-12-cabin-host.md)。
+
+本地 290 项通过。Mac Chrome 已验证真实 Kokoro 和替身答问，十分钟为加速时钟。真实文本服务 TCP 超时，待确认公司网络入口。私有启动器留在仓库外，未合 main、推送本地功能或部署。
+
+## 早期集成基线
+
 起点 d578d5d865e7cfa7d50726acdef0f0a98a526237。候选已发布在独立分支，未合入 main 或部署。
 已通过双端复验的功能提交为 46abbcc44cd26e60dd74942fcef6a824f5358bbb。请先看 [集成任务](docs/tasks/sync-03-studio-integration.md) 和 [运行与复建](prototypes/studio/README.md)。
 

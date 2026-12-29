@@ -72,6 +72,7 @@ class AgentSimulation extends BaseSimulation {
   constructor(scene, auto, goal, decide = null, assist = null, chatEnabled = true, wallNow = null) {
     super(scene, auto)
     this.goal = validText(goal, 160) ? goal.trim() : defaultGoal(this.scene)
+    this.host = scene?.makeHost?.(this.goal)
     this.decide = decide
     this.reconnecting = false
     this.failureReason = ''
@@ -97,7 +98,7 @@ class AgentSimulation extends BaseSimulation {
     this.notBefore = this.observed = this.serial = this.batch = 0
     this.products = this.scene.products || Shelf.products(this.scene.title)
     this.desk = new AssistantDesk(this.scene.title, decide ? assist : null)
-    this.helper = chatEnabled ? new ChatTools.ChatHelper(this.scene.title) : null
+    this.helper = chatEnabled && !this.host ? new ChatTools.ChatHelper(this.scene.title) : null
     this.lastAudienceTime = 0
     this.covered = []
     this.lastSpokenSerial = -1
@@ -155,7 +156,7 @@ class AgentSimulation extends BaseSimulation {
     const reasons = { timeout: '模型响应超时', auth: '调试授权失效', network: '模型服务连接失败',
       limited: '模型服务限流', format: '模型返回格式异常', invalid: '请求未通过校验', tools: '模型操作全部被拒绝' }
     this.failureReason = Object.hasOwn(reasons, code) ? reasons[code] : reasons.network
-    if (!this.failed && this.plan.length) this.onlinePlan = this.plan.slice()
+    if (!this.host && !this.failed && this.plan.length) this.onlinePlan = this.plan.slice()
     this.desk.cancel()
     this.metrics.errors++
     this.failed = true
@@ -226,7 +227,7 @@ class AgentSimulation extends BaseSimulation {
     this.audience.set(author, viewer)
     this.lastAudienceTime = this.time
     if (!this.manual) {
-      this.desk.observe(message, this.time)
+      if (!this.host) this.desk.observe(message, this.time)
       this.helper?.observe(message)
     }
     this.clearGuard()
@@ -317,6 +318,7 @@ class AgentSimulation extends BaseSimulation {
       this.think(this.wakeReason, this.wakePreparing)
       return
     }
+    if (this.host) return // Plan at actual speech boundaries, including after a cut.
     const line = this.current
     if (!line || this.manual || this.thinking || this.prepared || this.wakeAt !== null ||
         line.considered || line.waitAfter || this.time < this.notBefore) return
@@ -372,6 +374,24 @@ class AgentSimulation extends BaseSimulation {
     this.request = turn
     this.notBefore = this.time + 1000
     this.log('观察 · ' + reason + ' · ' + input.changes)
+    if (this.host) {
+      if (!input.messages.length && this.host.ended(input.time)) {
+        this.request = null
+        this.reconnecting = false
+        this.park('本轮讲解结束，等待提问')
+        return
+      }
+      const urgent = input.messages.find(m => needsHuman(m.text))
+      turn.draft = urgent
+        ? {summary:'转交人工',calls:[{name:'request_human',reason:'请核实观众的售后诉求',reply_to:urgent.ids}]}
+        : this.host.propose(input)
+      if (!turn.online || !turn.draft.brief) {
+        turn.online = false
+        turn.retry = false
+        this.receive(turn,turn.draft)
+        return
+      }
+    }
     if (!turn.online) {
       // A failed recording has no trustworthy word boundary. Do not replay it or count it as done.
       if (this.failedChapter) input.failedChapter = this.failedChapter
@@ -389,7 +409,14 @@ class AgentSimulation extends BaseSimulation {
   async ask(turn, input) {
     let decision
     try {
-      decision = await this.decide(input, turn.controller.signal)
+      if (turn.draft) {
+        const line = await this.decide(turn.draft.brief,turn.controller.signal)
+        const speech = turn.draft.calls.find(c=>c.name==='speak')
+        if (validText(line?.text,180) && (speech.reply_to.length || !repetition(line.text,this.covered))) {
+          speech.text = line.text
+          decision = turn.draft
+        }
+      } else decision = await this.decide(input, turn.controller.signal)
     } catch (error) {
       turn.failure = typeof error?.code === 'string' ? error.code :
         error?.name === 'TimeoutError' ? 'timeout' : 'network'
@@ -412,6 +439,12 @@ class AgentSimulation extends BaseSimulation {
       return
     }
     this.request = null
+    if (turn.draft?.brief && !turn.draft.brief.question && this.host.ended(this.time / 1000)) {
+      this.reconnecting = false
+      if (this.queue.length) this.schedule(0, '优先回答提问')
+      else this.park('本轮讲解结束，等待提问')
+      return
+    }
     let beforeRetry
     if (!valid) {
       if (turn.preparing) {
@@ -426,7 +459,7 @@ class AgentSimulation extends BaseSimulation {
         return
       }
       turn.decisionAt = this.time
-      decision = demoDecision(this.observation('切换离线'), this.scene, this.audience)
+      decision = turn.draft || demoDecision(this.observation('切换离线'), this.scene, this.audience)
     } else if (turn.retry) {
       // A valid envelope is not enough: the runtime must also accept an action.
       beforeRetry = { plan: this.plan, done: this.done }
@@ -763,6 +796,7 @@ class AgentSimulation extends BaseSimulation {
     const turn = this.current
     if (turn) {
       const entry = super.finish(reason)
+      if (!this.manual) this.host?.heard(turn,entry.spoken)
       Object.assign(entry, { reason, step: turn.step, manual: this.manual, authors: turn.authors })
       for (const author of turn.authors) {
         for (const row of this.audience.get(author).rows) {
@@ -790,7 +824,8 @@ class AgentSimulation extends BaseSimulation {
         }
         if (turn.waitAfter && this.serial === turn.seen) this.schedule(turn.waitAfter, '等待结束')
         this.queue = this.queue.filter(m => !turn.reply_to.includes(m.id))
-        if (turn.step && !this.done.includes(turn.step)) this.done.push(turn.step)
+        const finished = !this.host || (!this.manual && this.host.completed(turn,this.time))
+        if (finished && turn.step && !this.done.includes(turn.step)) this.done.push(turn.step)
       }
     }
     if (this.manual || this.thinking || reason === '停止发言') return

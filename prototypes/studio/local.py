@@ -8,6 +8,7 @@ from http.client import HTTPException as ProtocolError
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
+import cabin_host
 import llm
 import research
 import speech
@@ -25,7 +26,16 @@ PORT = 8111
 ADDRESS = f"{HOST}:{PORT}"
 
 
-def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRESS, cabin=False):
+def create_app(
+    endpoint=None,
+    key=None,
+    *,
+    model=None,
+    voice=None,
+    address=ADDRESS,
+    cabin=False,
+    cabin_model=None,
+):
     # Keep the original positional QS/offline entry point for existing launchers.
     if endpoint is not None or key is not None:
         if model is not None or not endpoint:
@@ -52,6 +62,8 @@ def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRE
     media = {}
     if model is not None:
         media["model"] = model.name
+    if cabin and cabin_model is not None:
+        media["cabinModel"] = cabin_model.name
     if voice:
         media["voice"] = voice.name
         app.post("/api/speech")(voice.speak)
@@ -140,14 +152,32 @@ def create_app(endpoint=None, key=None, *, model=None, voice=None, address=ADDRE
     async def decide(request: Request):
         if model is None:
             raise HTTPException(404)
-        cue = await observation(request)
+        return await infer(request, worker.decide, await observation(request), model)
+
+    @app.post("/api/cabin/line")
+    async def cabin_line(request: Request):
+        provider = cabin_model or model
+        if not cabin or provider is None:
+            raise HTTPException(404)
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 8192:
+                raise HTTPException(413)
+            body.extend(chunk)
+        try:
+            brief = cabin_host.Brief.model_validate_json(body)
+        except ValidationError:
+            raise HTTPException(422, "Invalid brief") from None
+        return await infer(request, cabin_host.generate, brief, provider)
+
+    async def infer(request, run, cue, provider):
         # Aborting fetch cannot stop an already running upstream request.
         # Serialize its replacement and skip any queued requests since cancelled.
         async with busy:
             if await request.is_disconnected():
                 raise HTTPException(499)
             try:
-                return await asyncio.to_thread(worker.decide, cue, model)
+                return await asyncio.to_thread(run, cue, provider)
             except HTTPError as error:
                 # Only expose the failure category. Provider bodies and URLs may be private.
                 error.close()
@@ -203,6 +233,11 @@ def main(argv=None):
     )
     parser.add_argument("--models-dir", type=Path, help="Local avatar and speech model directory")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--cabin-direct",
+        action="store_true",
+        help="Opt in to text-only HTTP streaming on a trusted network",
+    )
     group.add_argument("--llm", choices=("offline", "qs", "openai-compatible"))
     group.add_argument(
         "--deepseek", dest="llm", action="store_const", const="qs", help="Alias for --llm qs"
@@ -222,6 +257,11 @@ def main(argv=None):
     if not 1 <= port <= 65535:
         parser.error("Invalid loopback port")
     try:
+        direct = None
+        if args.cabin_direct:
+            if not args.cabin:
+                parser.error("--cabin-direct requires --cabin")
+            direct = cabin_host.DirectStream(os.environ.get("OPENLIVE_CABIN_ADDRESS", ""))
         model = configured_model(args.llm, args.voice)
     except ValueError as error:
         parser.error(str(error))
@@ -231,7 +271,9 @@ def main(argv=None):
     if args.voice:
         engine = speech.kokoro() if args.voice == "kokoro" else speech.qwen(args.voice)
         voice = speech.Speech(args.voice, engine)
-    server = create_app(model=model, voice=voice, cabin=args.cabin, address=f"{HOST}:{port}")
+    server = create_app(
+        model=model, voice=voice, cabin=args.cabin, cabin_model=direct, address=f"{HOST}:{port}"
+    )
     uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)
 
 

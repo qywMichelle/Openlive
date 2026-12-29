@@ -2,6 +2,7 @@ import { scarfView, modelFrame, product, winter, clamp } from './display.js'
 import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
 import { mountAvatar } from '../studio/avatar.js'
+import { cabinHost, hostShot } from './host.mjs'
 import { installDetails } from './details.mjs'
 import { c4Text, c4Cues } from './c4.mjs'
 import { bindTakes, installTakes } from './takes.mjs'
@@ -14,6 +15,8 @@ const avatar = globalThis.snowAssets.avatar && Uint8Array.from(
 ).buffer
 delete globalThis.snowAssets
 const scene = snowScene(show)
+const hostMode = location.protocol === 'http:' && location.hostname === '127.0.0.1' &&
+  new URLSearchParams(location.search).get('host') === '1' ? cabinHost(scene) : null
 const stage = document.getElementById('stage')
 const takes = installTakes(scene,stage)
 const canvas = document.getElementById('snowCanvas')
@@ -36,6 +39,7 @@ if (movie) {
   movie.src = 'data:video/mp4;base64,' + c4
 }
 function bind(voice, selected) {
+  if (selected === hostMode) return voice
   if (selected !== single) return takes.bind(voice)
   const fixed = new Map([[0,{video:movie,cues:c4Cues}]])
   return bindTakes(voice,single,fixed,stage)
@@ -132,7 +136,9 @@ function paint() {
   details?.(active.scene === single, lock === 'auto' && video === movie ? video : null, photos)
   stage.classList.toggle('recording',recorded)
   const t = active.time / 1000
-  const next = camera(active.scene, active.current, active.subtitle, lock)
+  const next = active.scene === hostMode && lock === 'auto'
+    ? hostShot(active.current,active.subtitle)
+    : camera(active.scene, active.current, active.subtitle, lock)
   if (shot !== next || recorded !== (canvas.dataset.recorded === '1')) {
     canvas.dataset.recorded = recorded ? '1' : '0'
     shot = next
@@ -209,4 +215,4 @@ Promise.all([decode(wear),decode(hold),decode(source,'avif'),scarfView(glb).catc
     status.textContent = '雪屋素材未能加载，请检查浏览器是否支持 AVIF。'
     for (const b of buttons) b.disabled = true
   })
-globalThis.OpenLiveCabin = { scene, single, update, bind, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }
+globalThis.OpenLiveCabin = { scene, single, hostMode, update, bind, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }
