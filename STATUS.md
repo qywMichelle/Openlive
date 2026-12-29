@@ -1,6 +1,6 @@
 # OpenLive v0.9 · SYNC-03 双端复验通过
 
-2026-12-29。当前分支 docs/ava-01-cabin-media，工作区 .worktrees/ava-01。
+2026-12-29。AVA-01 来源分支 docs/ava-01-cabin-media。
 起点 d578d5d865e7cfa7d50726acdef0f0a98a526237。候选已发布在独立分支，未合入 main 或部署。
 已通过双端复验的功能提交为 46abbcc44cd26e60dd74942fcef6a824f5358bbb。请先看 [集成任务](docs/tasks/sync-03-studio-integration.md) 和 [运行与复建](prototypes/studio/README.md)。
 
@@ -15,4 +15,8 @@
 ## 验证与下一步
 
 - [Linux 报告](https://github.com/qywMichelle/Openlive/blob/70b0f243590151777248dbc875308a074437e10c/docs/reviews/sync-03-linux.md) 的父提交即验收候选，只新增报告。Mac 与 Linux 各通过 226 项。Linux 以模拟素材、软件渲染和模拟语音验收，无法据此判断真实效果或 GPU 性能。
-- 当前只增加 [雪屋第一章媒体约定](docs/tasks/ava-01-cabin-media.md) 与测试消息。Studio 仍走原本的本地视频路径。云端按 ops/cloud-tasks 的任务单验证离线替身，禁止推理、部署或引入真实素材。
+- AVA-01 只增加 [雪屋第一章媒体约定](docs/tasks/ava-01-cabin-media.md) 与测试消息。Studio 仍走原本的本地视频路径。云端按 ops/cloud-tasks 的任务单验证离线替身，禁止推理、部署或引入真实素材。
+
+## AVA-04 与 AVA-05
+
+当前测试分支 test/ava-05-cabin-playback 从云端 14f6ab4a60b15aa9fcd2be9cc1642b7f5262b2c4 建立。其父提交为 AVA-01 的 0133d31884b39f1115fa2e9e24fc371ea9c6c1e4。[云端进程内替身](docs/tasks/ava-04-cloud-media-mock.md) 已在 Mac 原样复验，55 项根测试含 36 项媒体测试。另见 [四组浏览器验证](docs/tasks/ava-05-cabin-playback.md)。仅扩展测试，未修改 Studio 运行路径。下一步应验证两份不同媒体与轮次的对应关系。尚未授权 GPU 实验或合入 main。
