@@ -332,3 +332,32 @@ test('red line moves from overview to close-up using media time, within photo bo
     assert(y+height <= (image==='wear' ? 941/1672 : 1))
   }
 })
+
+test('C4 resumes without seeking a non-range response and rewinds only on a new run',()=>{
+  // Chrome clamps even an assignment of the paused time to the only seekable point, zero.
+  let position=0, seeks=0
+  const video={...videoStub(),duration:32.4,ended:false,
+    get currentTime(){return position},
+    set currentTime(value){seeks++;position=0}
+  }
+  const take={video,cues:c4Cues}
+  const bind=()=>bindTakes({play:()=>null},single,new Map([[0,take]]),{append(){}},assert.fail)
+  const turn={step:single.chapters[0]}
+  const player=bind()
+  let track=player.play(c4Text,turn)
+  for(const at of [8.61,15.42]){
+    position=at
+    track.stop()
+    // A detached player can report a slightly different clock within one frame.
+    const drift=at===8.61 ? 0 : .0002
+    position+=drift
+    player.play('回答问题。',{isReply:true})
+    track=player.play(c4Text,turn)
+    assert.equal(video.currentTime,at+drift)
+  }
+  assert.equal(seeks,0)
+  track.stop()
+  bind().play(c4Text,turn)
+  assert.equal(video.currentTime,0)
+  assert.equal(seeks,1)
+})
