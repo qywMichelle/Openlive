@@ -1,9 +1,9 @@
-# OpenLive v0.9 · 雪屋弹幕后续播
+# OpenLive v0.9 · 雪屋连续口播
 
-2026-12-30。本机 .worktrees/ava-17，分支 fix/ava-17-cabin-resume，基于 3c8bbb2。见 [AVA-17 复现、修正与首帧验收](docs/tasks/ava-17-cabin-resume.md) 和 [AVA-16 讲解记忆与细节](docs/tasks/ava-16-cabin-details.md)。未推送或合并 main。
+2026-12-30。本机 .worktrees/ava-18，分支 feat/ava-18-cabin-flow，基于 baeb87a。见 [AVA-18 连续口播与验收](docs/tasks/ava-18-cabin-flow.md)、[AVA-17 断点续播](docs/tasks/ava-17-cabin-resume.md)、[AVA-16 讲解记忆](docs/tasks/ava-16-cabin-details.md)。未推送或合并 main。
 
-- Chrome 对当前视频写回暂停点会触发跳回零秒。修复后本机两次原声插话在 8.640 和 15.472 秒停下，续播首帧分别为 8.72 和 15.52 秒。340 项回归通过。此前 AVA-14 和 AVA-16 只验证播放能走到相应位置，不能作为恢复首帧证据。
-- 互动版 8120 刷新后生效。复用原有进程，更新 ava-14 中已忽略的 dist/cabin.html，原页备份为同目录 cabin-before-ava17.html。未改启动器或该分支源码，未上传素材。
+- Mac 互动版入口已更新为 8122。旧 8120 保留但停用其保活。QS DeepSeek 请求已显式关闭思考，专用端点返回正常，未提供推理 token 计数。启动器和素材只在本机。
+- 雪屋提前准备下一段文字与本地音频。两个短场各测四次衔接，Web Audio 平均段间空隙从 3.60 秒降到 0.24 秒。真实 C4 及讲解三问通过，348 项回归通过。最终版未做新一轮完整十分钟真人试听。
 - [AVA-15](docs/tasks/ava-15-cabin-receive.md) 的跨机接收仍等待 review/ava-15-window 回执。C4 使用既有录播，新口型推理等待单独窗口。现有保活有时限，平台是否实际回收尚未验证。
 
 ## 早期集成基线

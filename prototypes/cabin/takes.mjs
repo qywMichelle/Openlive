@@ -95,6 +95,8 @@ export function bindTakes(voice, scene, takes, stage, warn) {
   const positions = new Map()
   let recording
   return {
+    prepare: voice.prepare?.bind(voice),
+    discard: voice.discard?.bind(voice),
     play(text, turn) {
       const take = takes.get(chapterFor(scene,text,turn))
       if (!take) return voice.play(text)

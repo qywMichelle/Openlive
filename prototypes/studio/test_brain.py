@@ -28,7 +28,18 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(url, QS.url)
             self.assertEqual(headers, {"api-key": "sample"})
             self.assertEqual(data["model"], "DeepSeek-V4.1-Flash")
+            self.assertEqual(data["chat_template_kwargs"], {"enable_thinking": False})
             self.assertNotIn("sample", str(data))
+
+    def test_qs_options_are_specific_to_deepseek(self):
+        other = llm.ChatModel.qs(QS.url, "sample", "other")
+        self.assertEqual(other.generation_options(), {})
+        self.assertEqual(
+            llm.ChatModel(
+                "openai-compatible", "http://localhost", QS.name, ""
+            ).generation_options(),
+            {},
+        )
 
     def test_bad_result(self):
         with patch.object(llm, "post") as post:

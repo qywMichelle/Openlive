@@ -91,6 +91,11 @@ class ChatModel:
         if (self.key and self.key in text) or "<think" in text.lower():
             raise ValueError("Unusable model output")
 
+    def generation_options(self):
+        if self.provider == "qs" and self.name == QS_MODEL:
+            return {"chat_template_kwargs": {"enable_thinking": False}}
+        return {}
+
     def complete(self, cue, prompt):
         if self.provider == "qs":
             endpoint = self.url
@@ -103,6 +108,7 @@ class ChatModel:
             headers,
             {
                 "model": self.name,
+                **self.generation_options(),
                 "messages": [
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": json.dumps(cue, ensure_ascii=False)},

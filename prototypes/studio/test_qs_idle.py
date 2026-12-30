@@ -54,6 +54,7 @@ class IdleTests(unittest.TestCase):
                     {"api-key": QS.key},
                     {
                         "model": QS.name,
+                        "chat_template_kwargs": {"enable_thinking": False},
                         "messages": [{"role": "user", "content": "只回复OK"}],
                         "max_tokens": 8,
                     },

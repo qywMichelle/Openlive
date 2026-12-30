@@ -237,6 +237,7 @@ class AgentSimulation extends BaseSimulation {
       this.log('现场有变化 · 重新考虑下一段')
     }
     if (this.host && !this.manual) {
+      this.dropAhead()
       // Replies keep the floor. Only a spontaneous turn can give way to a question.
       if (this.request?.draft?.brief?.question === '') this.cancel()
       const line = this.current
@@ -329,7 +330,7 @@ class AgentSimulation extends BaseSimulation {
       this.think(this.wakeReason, this.wakePreparing)
       return
     }
-    if (this.host) return // Plan at actual speech boundaries, including after a cut.
+    if (this.host) return this.prepareCabin()
     const line = this.current
     if (!line || this.manual || this.thinking || this.prepared || this.wakeAt !== null ||
         line.considered || line.waitAfter || this.time < this.notBefore) return
@@ -369,6 +370,54 @@ class AgentSimulation extends BaseSimulation {
     }
   }
 
+  // One muted preview, only once the audio timeline of the current turn is known.
+  prepareCabin() {
+    const line = this.current
+    if (!line?.visible || !this.voice?.prepare || this.manual || this.thinking || this.ahead ||
+        line.considered || this.reconnecting || this.queue.some(m=>this.pendingId(m.id))) return
+    const left = this.speechRemaining
+    if (!left || left > 4800 || !(line.track?.complete || line.track?.video)) return
+    line.considered = true
+    const preview = this.host.preview(line,this.time+left,this.goal,this.plan)
+    if (!preview) return
+    const {next,draft} = preview
+    const speech = draft.calls.find(c=>c.name==='speak')
+    if (!speech || speech.step === '雪屋开场') return
+    const slot = this.ahead = {
+      key:JSON.stringify([draft.brief,speech.step,speech.text]),
+      controller:new AbortController(), voice:this.voice
+    }
+    if (!draft.brief || !this.decide || this.failed) {
+      slot.voice.prepare(speech.text)
+      return
+    }
+    const {signal} = slot.controller
+    this.metrics.requests++
+    slot.sentAt = this.wallNow?.()
+    slot.result = (async()=>{
+      try {
+        const response = await this.decide(draft.brief,signal)
+        if (signal.aborted || this.host.ended(this.time/1000)) return {response:null}
+        slot.receivedAt = this.wallNow?.()
+        if (validText(response?.text,180)) {
+          const previous = [...this.covered,line.letters.join(''),...next.recent]
+          const selected = next.chooseLine(response.text,speech.text,repetition(response.text,previous))
+          slot.voice.prepare(selected.trim())
+        }
+        return {response}
+      } catch (error) { return {error} }
+    })()
+  }
+
+  dropAhead() {
+    const slot = this.ahead
+    if (!slot) return
+    this.ahead = null
+    if (slot.result) this.metrics.cancelled++
+    slot.controller.abort()
+    slot.voice.discard()
+  }
+
   think(reason, preparing = false) {
     this.wakeAt = null
     const input = this.observation(this.reconnecting ? '手动重连，接续实播内容' : reason)
@@ -386,7 +435,9 @@ class AgentSimulation extends BaseSimulation {
     this.notBefore = this.time + 1000
     this.log('观察 · ' + reason + ' · ' + input.changes)
     if (this.host) {
+      this.host.continuous ??= !!this.voice?.prepare
       if (!input.messages.length && this.host.ended(input.time)) {
+        this.dropAhead()
         this.request = null
         this.reconnecting = false
         this.park('本轮讲解结束，等待提问')
@@ -396,6 +447,19 @@ class AgentSimulation extends BaseSimulation {
       turn.draft = urgent
         ? {summary:'转交人工',calls:[{name:'request_human',reason:'请核实观众的售后诉求',reply_to:urgent.ids}]}
         : this.host.propose(input)
+      // Re-plan from what actually played. Never commit speculative state.
+      if (this.ahead) {
+        const speech = turn.draft.calls.find(c=>c.name==='speak')
+        const key = JSON.stringify([turn.draft.brief,speech?.step,speech?.text])
+        if (!speech || this.ahead.key !== key || input.messages.length ||
+            !!this.ahead.result !== !!(turn.online && turn.draft.brief)) this.dropAhead()
+        else {
+          turn.ahead = this.ahead
+          this.ahead = null
+          turn.controller = turn.ahead.controller
+          turn.sentAt = turn.ahead.sentAt
+        }
+      }
       if (!turn.online || !turn.draft.brief) {
         turn.online = false
         turn.retry = false
@@ -409,6 +473,7 @@ class AgentSimulation extends BaseSimulation {
       this.receive(turn, demoDecision(input, this.scene, this.audience))
       return
     }
+    if (turn.ahead) return this.ask(turn,input)
     if (this.wallNow) {
       turn.sentAt = this.wallNow()
       this.wallBefore = turn.sentAt + 1000
@@ -421,7 +486,9 @@ class AgentSimulation extends BaseSimulation {
     let decision
     try {
       if (turn.draft) {
-        const line = await this.decide(turn.draft.brief,turn.controller.signal)
+        const buffered = turn.ahead && await turn.ahead.result
+        if (buffered?.error) throw buffered.error
+        const line = buffered ? buffered.response : await this.decide(turn.draft.brief,turn.controller.signal)
         const speech = turn.draft.calls.find(c=>c.name==='speak')
         if (this.request === turn && validText(line?.text,180)) {
           speech.text = speech.reply_to.length ? line.text
@@ -443,7 +510,7 @@ class AgentSimulation extends BaseSimulation {
       Array.isArray(decision.calls) && decision.calls.length > 0 && decision.calls.length <= 6
     // Measure once on arrival, even when execution is held until resume.
     if (valid && turn.online && this.wallNow && !turn.saved) {
-      this.modelDelay += this.wallNow() - turn.sentAt
+      this.modelDelay += (turn.ahead?.receivedAt ?? this.wallNow()) - turn.sentAt
       this.metrics.modelResponses++
     }
     if (this.phase === 'paused') {
@@ -452,6 +519,7 @@ class AgentSimulation extends BaseSimulation {
     }
     this.request = null
     if (turn.draft?.brief && !turn.draft.brief.question && this.host.ended(this.time / 1000)) {
+      turn.ahead?.voice.discard()
       this.reconnecting = false
       if (this.queue.length) this.schedule(0, '优先回答提问')
       else this.park('本轮讲解结束，等待提问')
@@ -786,6 +854,8 @@ class AgentSimulation extends BaseSimulation {
   }
 
   cancel() {
+    this.dropAhead()
+    this.request?.ahead?.voice.discard()
     if (this.prepared) {
       this.prepared.receipt.status = '已打断'
       this.record(this.prepared.receipt)
@@ -862,7 +932,7 @@ class AgentSimulation extends BaseSimulation {
       return
     }
     if (!completed || this.serial > this.observed || this.wakeAt === null) {
-      this.schedule(this.host && this.queue.length ? 120 : 650, completed ? '发言完成' : reason, true)
+      this.schedule(this.host && this.queue.length ? 120 : this.ahead ? 150 : 650, completed ? '发言完成' : reason, true)
     }
   }
 

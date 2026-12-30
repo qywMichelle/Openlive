@@ -537,7 +537,10 @@ function render() {
   if (sim.scene.cabin) fallback.ready = '圣诞雪屋 · 驼色格纹围巾'
   if (sim.host) fallback.ready = brain.value === 'ai' ? '模型试播 · 目标和弹幕将发送给所选模型' : '雪屋自主彩排 · 本地规则与实时语音'
   if (sim.scene === cabin?.single && !audioOn.checked) fallback.ready = '仅字幕模式 · 开启视频原声与问答后可播放 C4'
-  const phrase = current?.track?.caption ?? (sim.subtitle || (live && recorded ? '视频准备中…' : live && current?.track ? '正在合成语音…' : fallback[phase]))
+  // Keep production status in the operator controls, out of the viewer captions.
+  const quiet = sim.host && live && !sim.manual && !sim.standby
+  const phrase = current?.track?.caption ?? (sim.subtitle || (quiet ? '' :
+    live && recorded ? '视频准备中…' : live && current?.track ? '正在合成语音…' : fallback[phase]))
   subtitle.hidden = !phrase
   const excerpt = [...phrase].slice(-30).join('')
   const line = (excerpt === phrase ? '' : '…') + excerpt

@@ -64,6 +64,46 @@ const sections = [
     '如果想再看一次，可以问我格纹、流苏或者标签在哪里。也可以告诉我你常穿的外套颜色，我们一起挑个搭法。'
   ]]
 ]
+// Extra angles only for fast voiced sessions, in the original topic order.
+const extras = [
+  ['选一个格子的角当起点，沿横向找到下一个角。展开时看间距，折起来看两层能不能对齐。',
+   '把围巾一半放在浅色衣服旁，一半放到深外套边。比较一下哪一侧的边缘更清楚。',
+   '拿手机拍张半身照再缩小，先看看哪一块颜色最抓眼。试着把它移到另一边再拍一张。',
+   '把围巾靠近脸的一侧翻到背面，另一侧照旧。两边露出的颜色不同，正好做个对照。',
+   '顺着中间的深条往上找，看看它经过了几个浅色块。把宽条放到肩膀外侧再看，轮廓更明显。',
+   '挑一件和围巾明暗接近的上衣，看看交界处清不清楚。觉得太接近就换成深色内搭。'],
+  ['有帽子的外套，可以先把帽子理到后面。把正面这一层铺平，再把两端顺着拉链放下来。',
+   '衬衫领尖可以留在外面。围巾往下搭一点，两边领尖就能露出来，正面看有个小三角。',
+   '如果外套有很宽的翻边，可以只搭一侧。空出另一边，看看和两边都搭上相比有什么变化。',
+   '想戴长项链时，把围巾搭在衣服外面。两端各往旁边让一点，让吊坠留在正中间。',
+   '扎起头发以后，试试把后面那层摊开。放下头发再看一次，看看哪一种更显利落。',
+   '拉链外套可以先拉到胸口。把围巾较短的一头放进去，再把外面那一层整理平整。'],
+  ['把围巾对折后留一个小圈，两端一起穿过去。先别拉紧，看看结落在哪里再做调整。',
+   '可以把围巾当小披肩试试。中间对准后背，往两边展开，再把左右两端搭到手臂前面。',
+   '试试把两端交叉后藏进外套里。扣上第一颗扣子，看看胸前露出来的形状是不是你喜欢的。',
+   '让短的一端从长的一端下面穿出来。先把前面的结放松，再慢慢朝肩膀方向挪一点。',
+   '对着镜子只调左边的长度，右边先别动。等短端刚好落在胸前，再看看整体的比例。',
+   '如果不想打结，可以用外套的前襟压住其中一端。另一端顺着肩头自然放下就好。'],
+  ['下摆也能用来做参照。把两端并在一起，看最下方的线束有没有对齐，再轻轻分开。',
+   '如果想拍清楚末端，就把手机横过来。画面下边留一点空白，让整排穗子都能看见。',
+   '把一端搭在手臂上，可以看清交接的边缘。保持这一端不动，再把另一端往上提一点。',
+   '想让边缘更清楚，可以把浅色的末端搭在深色衣服上。拍照前把重叠的部分拨开。',
+   '下摆往里面折一小段，另一边照常垂着。对比一下露出一点穗子和完全藏住的样子。',
+   '围好以后先看看两侧的边缘。把折进去的小角轻轻挑出来，再整理一下外侧的线束。'],
+  ['穿风衣出门时，可以先系好腰带，再让两端自然放在腰带外。走动时记得看一下侧面。',
+   '坐在桌边时，试着把长的一端往肩后搭。手边就能空出来，起身时再顺到前面。',
+   '和朋友合照时，可以把有花纹的那头搭在外侧。两个人靠近一点，画面中间就能留出空白。',
+   '准备开车的时候先取下围巾。把两端对齐折好，到了目的地再按喜欢的方式围上。',
+   '穿长外套拍全身照时，把围巾放在身体一侧。转过一点角度，看下摆和外套的长短关系。',
+   '换成双肩包时，我会先把两根肩带都调整好。最后再把两端拨到前面，避免压在肩带下面。'],
+  ['如果你最常穿的是短夹克，可以对着镜子试两次。一次把两端收进去，一次留在外面，看整体比例。',
+   '选一张你喜欢的试戴照，先看围巾放在哪里，再看衣服露出多少。照着这两点试搭就够了。',
+   '最后可以把今天最想试的搭法记下来。下次换一件外套，只调整松紧，看看是不是还适合。',
+   '想比较展开和折窄的效果，可以先固定两端的长度。把露在外面的面积减一半，再看脸旁边的变化。',
+   '如果最在意围起来的层次，就看肩膀附近。把最外面的一层往下拨一点，让里面那层也能看见。',
+   '试完不妨选一张正面照和一张侧面照。把喜欢的搭法留下来，下次换衣服可以直接照着试。']
+]
+
 const sensitive = /价格|卖价|价钱|售价|到手价|多少钱|几元|多钱|下单|购买|库存|折扣|优惠|链接|发货|包邮|真假|真伪|正品|保真|品牌|牌子|商标|材质|面料|羊毛|羊绒|纯棉|真丝|涤纶|成分|长宽|多长|多宽|尺寸|洗涤|水洗|怎么洗|保暖|起球|售后|退货/
 function pick(text) {
   let best, first = Infinity
@@ -105,6 +145,22 @@ class Host {
   prioritize(text,position) {
     const n = this.order.indexOf(pick(text))
     if (n > position) this.order.splice(position,0,...this.order.splice(n,1))
+  }
+
+  facts(item) {
+    return this.count >= item[3].length ? extras[sections.indexOf(item)] : item[3]
+  }
+
+  // Project completion onto a copy. Interruptions must never commit the queued beat.
+  preview(turn, end, goal, plan) {
+    const next = Object.assign(Object.create(Host.prototype),this,{
+      order:this.order.slice(),recent:this.recent.slice(),points:new PointMemory(this.points)
+    })
+    next.heard(turn,turn.letters.join(''))
+    next.completed(turn,end)
+    if (next.ended(end/1000)) return null
+    const draft = next.propose({time:end/1000,goal,plan,messages:[]})
+    return {next,draft}
   }
 
   ended(seconds) {
@@ -156,7 +212,8 @@ class Host {
     this.recent.push(this.pending?.original || turn.letters.join(''))
     this.pending = null
     this.count++
-    if (time < (this.index+1)*100000 && this.count < item[3].length) return false
+    const limit = item[3].length + (this.continuous ? extras[sections.indexOf(item)].length : 0)
+    if (time < (this.index+1)*100000 && this.count < limit) return false
     this.index++
     this.count = 0
     return true
@@ -179,7 +236,7 @@ class Host {
     const section = this.order[this.index]
     // Fast speech leaves room for viewers. A message wakes the host immediately.
     const gap = this.index*100 + this.count*12.5 - input.time
-    if (!question && gap > 0 && !this.resume) {
+    if (!this.continuous && !question && gap > 0 && !this.resume) {
       return action('等观众提问',{name:'yield_control',wake_after:gap})
     }
     const plan = this.order.map(row=>row[0])
@@ -192,7 +249,7 @@ class Host {
       return action('接回未讲完的内容',...calls,{name:'speak',step:section[0],text:this.pending.text})
     }
     const step = question ? null : section[0]
-    const fact = question ? null : this.points.select(section[3],this.recent.length)
+    const fact = question ? null : this.points.select(this.facts(section),this.recent.length)
     const angle = pick(query)
     let text
     if (question) {

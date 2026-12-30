@@ -91,6 +91,7 @@ class WarmQS:
                     {"api-key": self._model.key},
                     {
                         "model": self.name,
+                        **self._model.generation_options(),
                         "messages": [{"role": "user", "content": "只回复OK"}],
                         "max_tokens": 8,
                     },

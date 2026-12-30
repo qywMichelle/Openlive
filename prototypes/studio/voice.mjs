@@ -20,9 +20,29 @@ export class VoiceOutput {
     return Math.min(1, Math.max(0, Math.sqrt(sum / this.frame.length) - .004) * 14)
   }
 
+  // Only one silent track. Decoded buffers acquire a start time on promotion.
+  prepare(text) {
+    this.discard()
+    if (!this.short || this.clips) return
+    this.next = {text, track:new SpeechTrack(this,text,true)}
+  }
+
+  discard() {
+    this.next?.track.stop()
+    this.next = null
+  }
+
   play(text) {
     if (this.clips && !Object.hasOwn(this.clips, text)) return null
-    const track = new SpeechTrack(this, text)
+    let track
+    if (this.next?.text === text && !this.next.track.failed) {
+      track = this.next.track
+      this.next = null
+      track.activate()
+    } else {
+      this.discard()
+      track = new SpeechTrack(this, text)
+    }
     this.active = track
     this.watchContext()
     return track
@@ -45,6 +65,7 @@ export class VoiceOutput {
   }
 
   dispose() {
+    this.discard()
     clearTimeout(this.timer)
     this.active?.stop()
     this.context.onstatechange = null
@@ -53,7 +74,8 @@ export class VoiceOutput {
 }
 
 class SpeechTrack {
-  constructor(output, text) {
+  constructor(output, text, silent = false) {
+    this.silent = silent
     this.output = output
     this.controller = new AbortController()
     this.sources = new Set()
@@ -98,13 +120,26 @@ class SpeechTrack {
         !Number.isInteger(rate) || rate < 8000 || rate > 96000) throw Error('Invalid segment')
     const raw = atob(pcm)
     if (!raw.length || raw.length % 2 || raw.length > rate * 120) throw Error('Invalid samples')
-    const { context, analyser } = this.output
+    const { context } = this.output
     const buffer = context.createBuffer(1, raw.length / 2, rate)
     const samples = buffer.getChannelData(0)
     for (let i = 0; i < samples.length; i++) {
       const value = raw.charCodeAt(2*i) | (raw.charCodeAt(2*i+1) << 8)
       samples[i] = (value << 16 >> 16) / 32768
     }
+    const part = {from,end,buffer}
+    this.parts.push(part)
+    if (!this.silent) this.start(part,last)
+  }
+
+  activate() {
+    this.silent = false
+    this.parts.forEach((part,i)=>this.start(part,this.parts[i-1]))
+  }
+
+  start(part,last) {
+    const {context, analyser} = this.output
+    const {buffer} = part
     const start = Math.max(context.currentTime + .02, last?.until || 0)
     const source = context.createBufferSource()
     source.buffer = buffer
@@ -115,7 +150,7 @@ class SpeechTrack {
       this.sources.delete(source)
     }
     source.start(start)
-    this.parts.push({ source, start, until: start + buffer.duration, from, end })
+    Object.assign(part,{source,start,until:start+buffer.duration})
   }
 
   yieldAtBoundary() {

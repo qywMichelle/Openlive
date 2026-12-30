@@ -198,3 +198,51 @@ test('natural handoff drains just the current phrase and drops queued audio befo
   assert.equal(queued.progress().interrupted,true)
   assert.equal(sources.length,3)
 })
+
+test('silent cabin buffers start only on matching playback and never outlive cancellation',async t=>{
+  const {VoiceOutput}=await import('./voice.mjs')
+  const starts=[], requests=[]
+  class Context {
+    state='running'
+    currentTime=0
+    async resume(){}
+    async close(){}
+    createAnalyser(){return {connect(){}}}
+    createBuffer(_,size,rate){return {duration:size/rate,getChannelData:()=>new Float32Array(size)}}
+    createBufferSource(){return {connect(){},disconnect(){},stop(){},start(at){starts.push(at)}}}
+  }
+  const previous=global.AudioContext
+  global.AudioContext=Context
+  t.after(()=>{global.AudioContext=previous})
+  const next=()=>new Promise(resolve=>setImmediate(resolve))
+  t.mock.method(global,'fetch',async (_,opts)=>{
+    requests.push(opts)
+    return new Response('{"pcm":"AQACAA==","rate":24000,"start":0,"end":2}\n{"done":true}\n')
+  })
+  const output=new VoiceOutput(null,true)
+  t.after(()=>output.dispose())
+  output.prepare('第一')
+  await next()
+  assert(output.next.track.complete)
+  assert(!output.active)
+  assert.deepEqual(starts,[])
+  output.context.currentTime=10
+  const first=output.play('第一')
+  assert.equal(requests.length,1)
+  assert.deepEqual(starts,[10.02])
+  output.prepare('第二')
+  await next()
+  assert.equal(output.active,first)
+  output.discard()
+  assert(requests[1].signal.aborted)
+  assert.equal(starts.length,1)
+  first.stop()
+  output.prepare('第三')
+  output.play('问答')
+  await next()
+  assert(requests[2].signal.aborted)
+  assert.equal(starts.length,2)
+  output.prepare('第四')
+  output.dispose()
+  assert(requests.at(-1).signal.aborted)
+})

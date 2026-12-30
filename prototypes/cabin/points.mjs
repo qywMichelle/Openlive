@@ -17,9 +17,9 @@ function features(text) {
 }
 
 export class PointMemory {
-  constructor() {
-    this.last = new Map()
-    this.used = new Set()
+  constructor(source) {
+    this.last = new Map(source?.last)
+    this.used = new Set(source?.used)
   }
 
   // Includes answers and confirmed prefixes. Never read the unplayed tail.
