@@ -264,6 +264,18 @@ unset OPENLIVE_LLM_API_KEY
 
 模型模式会持续调用公司网关。发送目标、话题、商品要点、提问、最近三段已完成讲解及续讲标记。照片、VRM 与音频留在本机。勿在弹幕或目标中写入敏感信息。连接失败后查看页面提示，离线继续或手动重连。约十分钟后等待新问题，已经开始的发言会自然结束。实测范围见 [AVA-13](../../docs/tasks/ava-13-cabin-qs.md)。
 
+### 雪屋互动试播
+
+在已构建雪屋资源的 Studio 目录设置 `OPENLIVE_QS_URL`、`MODELS`。可选 `OPENLIVE_C4_SOURCE` 为经批准成片的绝对路径，或指向受信任 SSH 隧道的 `http://127.0.0.1:端口/v1/cabin/c4.mp4`。不接受任意远程地址。仅在已获准后台调用时添加保活选项。
+
+```sh
+.venv/bin/python -B local.py --voice kokoro --models-dir "$MODELS" --port 8120 --cabin --cabin-qs --cabin-c4 --qs-keepalive
+```
+
+访问 <http://127.0.0.1:8120/?host=1&qs=1>，等页面加载后点击开播。省略 `--cabin-c4` 即可直接语音试播，省略 `--qs-keepalive` 不做空闲请求。保活只对雪屋专用 QS 开启，空闲 90 分钟后请求，上限八小时。点「停止保活」停止后台请求，退出页面不会停止服务。保活不保证平台不回收实例。
+
+数字人开场是已校验的 C4 录播。弹幕到达后，在当前短句边界回答，之后接续剩余内容。模型回答由本地语音配商品镜头。详见 [AVA-14](../../docs/tasks/ava-14-cabin-turns.md)。
+
 ### 原有 QS 接入
 
 可选功能，需要能访问指定 QS 服务的受信单用户开发机、Python 3.11+、FastAPI、Pydantic 2 和 Uvicorn。

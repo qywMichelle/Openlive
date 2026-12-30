@@ -102,6 +102,9 @@ class Host {
     this.count = 0
     this.recent = []
     this.opened = false
+    this.pending = null
+    this.intro = null
+    this.introDone = false
     this.resume = false
   }
 
@@ -121,7 +124,26 @@ class Host {
     }
   }
 
+  defer(turn, spoken) {
+    if (!turn.step || turn.isReply) return
+    const full = turn.letters.join('')
+    const rest = full.slice(spoken.length)
+    if (turn.step === '雪屋开场') {
+      if (!turn.track?.video || turn.track.replaced) {
+        if (rest.trim()) this.intro = rest
+        else this.introDone = true
+      }
+      return
+    }
+    if (!rest.trim()) return
+    this.pending = { text:rest, original:this.pending?.original || full }
+  }
+
   completed(turn,time) {
+    if (turn.step === '雪屋开场') {
+      this.introDone = true
+      return true
+    }
     if (turn.isReply) {
       this.resume = true
       this.prioritize(turn.question,this.index+1)
@@ -130,7 +152,8 @@ class Host {
     const item = this.order[this.index]
     if (!item || turn.step !== item[0]) return false
     this.resume = false
-    this.recent.push(turn.letters.join(''))
+    this.recent.push(this.pending?.original || turn.letters.join(''))
+    this.pending = null
     this.count++
     if (time < (this.index+1)*100000 && this.count < item[3].length) return false
     this.index++
@@ -150,7 +173,14 @@ class Host {
       return action('等观众提问',{name:'yield_control',wake_after:gap})
     }
     const plan = this.order.map(row=>row[0])
+    if (this.intro) plan.unshift('雪屋开场')
     const calls = input.plan.join('/') === plan.join('/') ? [] : [{name:'update_plan',steps:plan}]
+    if (!question && this.intro && !this.introDone) {
+      return action('雪屋数字人开场',...calls,{name:'speak',step:'雪屋开场',text:this.intro})
+    }
+    if (!question && this.pending) {
+      return action('接回未讲完的内容',...calls,{name:'speak',step:section[0],text:this.pending.text})
+    }
     const step = question ? null : section[0]
     const fact = section?.[3][this.count]
     const angle = pick(query)

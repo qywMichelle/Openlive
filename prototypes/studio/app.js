@@ -31,6 +31,25 @@ function assistant() {
   }
 }
 
+let preferQS = new URLSearchParams(location.search).get('qs') === '1'
+function showIdle(state) {
+  const button = byId('qsIdle')
+  if (!button) return
+  button.hidden = !state
+  if (!state) return
+  const active = state.state === 'running'
+  button.disabled = !active
+  button.textContent = active ? '停止保活 · 已发 ' + state.pings + ' 次'
+    : ({auth:'保活已停 · 请更新密钥',failed:'保活失败 · 已停止',expired:'保活已到期'})[state.state] || '保活已停止'
+}
+byId('qsIdle')?.addEventListener('click', async () => {
+  try {
+    const response = await fetch('./api/cabin/idle/stop', { method:'POST', headers })
+    if (!response.ok) throw Error()
+    showIdle(await response.json())
+  } catch { byId('qsIdle').textContent = '未确认停止 · 点击重试' }
+})
+
 async function refreshBrain() {
   if (location.protocol === 'file:' || brain.disabled) return
   let online = false, research = false, modelName = '', cabinName = ''
@@ -38,6 +57,8 @@ async function refreshBrain() {
     const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
     if (res.ok) {
       const info = await res.json()
+      showIdle(info.qsIdle)
+      cabin?.prepareIntro?.(info.c4)
       if (info.voice && !mediaRequested) {
         setupMedia(info)
         if (!info.avatar) cabin?.hostReady(false)
@@ -55,6 +76,8 @@ async function refreshBrain() {
   normalModel = online ? modelName || 'Agent' : ''
   modelOption(sim.scene)
   if ((onlineOption.disabled || changed) && brain.value === 'ai') brain.value = 'agent'
+  if (preferQS && sim.host && cabinName && !onlineOption.disabled) brain.value = 'ai'
+  preferQS = false
   render()
 }
 
@@ -582,7 +605,7 @@ for (const select of [author, viewer]) {
 }
 byId('face').replaceChildren(avatar(author.value))
 chatHelper.onchange = () => { if (sim.phase === 'ready') reset(); else render() }
-brain.onchange = reset
+brain.onchange = () => { preferQS = false; reset() }
 scene.onchange = () => {
   goal.value = defaultGoal(scenes[scene.selectedIndex])
   text.value = ''
@@ -649,8 +672,8 @@ start.onclick = () => {
     reset()
     if (VoiceOutput && audioOn.checked && previewVoice()) {
       try {
-        output = new VoiceOutput(preview ? preview.clips : null)
-        sim.voice = sim.scene.cabin ? cabin.bind(output,sim.scene) : output
+        output = new VoiceOutput(preview ? preview.clips : null, !!sim.host)
+        sim.voice = sim.scene.cabin ? cabin.bind(output,sim.scene,sim.host) : output
       } catch {
         sim.voiceFailed = true
       }

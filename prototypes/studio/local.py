@@ -9,7 +9,9 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 import cabin_host
+import cabin_media
 import llm
+import qs_idle
 import research
 import speech
 import uvicorn
@@ -35,6 +37,7 @@ def create_app(
     address=ADDRESS,
     cabin=False,
     cabin_model=None,
+    c4_source=None,
 ):
     # Keep the original positional QS/offline entry point for existing launchers.
     if endpoint is not None or key is not None:
@@ -60,6 +63,32 @@ def create_app(
         return response
 
     media = {}
+    if cabin and c4_source:
+        try:
+            movie = cabin_media.load_c4(c4_source)
+        except ValueError:
+            media["c4"] = False
+        else:
+            media["c4"] = True
+
+            @app.get("/cabin-c4.mp4")
+            async def opening(request: Request):
+                if request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+                    raise HTTPException(403)
+                return Response(
+                    movie,
+                    media_type="video/mp4",
+                    headers={"Cross-Origin-Resource-Policy": "same-origin"},
+                )
+
+    warm = cabin_model if cabin and isinstance(cabin_model, qs_idle.WarmQS) else None
+    if warm:
+
+        @app.post("/api/cabin/idle/stop")
+        async def stop_idle():
+            warm.stop()
+            return warm.status()
+
     if model is not None:
         media["model"] = model.name
     if cabin and cabin_model is not None:
@@ -123,7 +152,10 @@ def create_app(
     @app.get("/api/brain")
     async def status():
         online = model is not None
-        return {"online": online, "agent": online, "research": online, **media}
+        status = {"online": online, "agent": online, "research": online, **media}
+        if warm:
+            status["qsIdle"] = warm.status()
+        return status
 
     @app.post("/api/research")
     async def prepare(request: Request):
@@ -248,7 +280,21 @@ def main(argv=None):
     parser.add_argument(
         "--cabin", action="store_true", help="Use the local snow scene on port 8116"
     )
+    parser.add_argument(
+        "--qs-keepalive",
+        action="store_true",
+        help="Keep cabin QS warm after 90 idle minutes for up to eight hours",
+    )
+    parser.add_argument(
+        "--cabin-c4",
+        action="store_true",
+        help="Verify the approved opening from OPENLIVE_C4_SOURCE",
+    )
     args = parser.parse_args(argv)
+    if args.qs_keepalive and not args.cabin_qs:
+        parser.error("--qs-keepalive requires --cabin-qs")
+    if args.cabin_c4 and not (args.cabin and os.environ.get("OPENLIVE_C4_SOURCE")):
+        parser.error("--cabin-c4 requires --cabin and OPENLIVE_C4_SOURCE")
     if args.cabin and (not args.voice or not (ROOT / "dist/cabin.html").is_file()):
         parser.error("--cabin requires --voice and a built dist/cabin.html")
 
@@ -276,14 +322,22 @@ def main(argv=None):
     if args.voice:
         engine = speech.kokoro() if args.voice == "kokoro" else speech.qwen(args.voice)
         voice = speech.Speech(args.voice, engine)
+    warm = qs_idle.WarmQS(cabin_model) if args.qs_keepalive else None
     server = create_app(
         model=model,
         voice=voice,
         cabin=args.cabin,
-        cabin_model=cabin_model,
+        cabin_model=warm or cabin_model,
+        c4_source=os.environ.get("OPENLIVE_C4_SOURCE") if args.cabin_c4 else None,
         address=f"{HOST}:{port}",
     )
-    uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)
+    if warm:
+        warm.start()
+    try:
+        uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)
+    finally:
+        if warm:
+            warm.stop()
 
 
 if __name__ == "__main__":

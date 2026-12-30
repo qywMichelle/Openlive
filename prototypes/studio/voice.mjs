@@ -1,6 +1,7 @@
 // A new track per utterance isolates stale fetch completions and stop-induced ended events.
 export class VoiceOutput {
-  constructor(clips = null) {
+  constructor(clips = null, short = false) {
+    this.short = short
     this.clips = clips
     this.context = new AudioContext()
     this.analyser = this.context.createAnalyser()
@@ -64,7 +65,8 @@ class SpeechTrack {
   async read(text) {
     const signal = this.controller.signal
     const res = this.output.clips ? new Response(this.output.clips[text]) : await fetch('./api/speech', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio',
+        ...(this.output.short ? {'X-OpenLive-Cadence':'cabin'} : {}) },
       body: JSON.stringify({ text }), signal: AbortSignal.any([signal, AbortSignal.timeout(180000)])
     })
     if (!res.ok) throw Error('Speech unavailable')
@@ -113,7 +115,20 @@ class SpeechTrack {
       this.sources.delete(source)
     }
     source.start(start)
-    this.parts.push({ start, until: start + buffer.duration, from, end })
+    this.parts.push({ source, start, until: start + buffer.duration, from, end })
+  }
+
+  yieldAtBoundary() {
+    if (this.yieldAt != null || this.failed) return
+    // Already queued sources must not leak a syllable past the agreed boundary.
+    const now = this.output.context.currentTime
+    const active = this.parts.find(p => p.start <= now && p.until > now)
+    if (active?.end === this.length || this.parts.at(-1)?.until <= now &&
+        this.parts.at(-1)?.end === this.length) return
+    this.controller.abort()
+    this.yieldAt = active?.until ?? now
+    for (const part of this.parts) if (part.start > now) part.source.stop()
+    this.parts = this.parts.filter(part => part.start <= now)
   }
 
   progress() {
@@ -126,7 +141,8 @@ class SpeechTrack {
     }
     const remaining = Math.max(0, (this.parts.at(-1)?.until - now) * 1000 || 0)
     const done = this.complete && !this.sources.size && !remaining && !this.controller.signal.aborted
-    return { visible, played, remaining, done, failed: this.failed }
+    return { visible, played, remaining, done, failed: this.failed,
+      interrupted: this.yieldAt != null && now >= this.yieldAt }
   }
 
   fail() {

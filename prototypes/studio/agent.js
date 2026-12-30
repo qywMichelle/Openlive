@@ -153,7 +153,7 @@ class AgentSimulation extends BaseSimulation {
   }
 
   useLocal(code) {
-    const reasons = { timeout: '模型响应超时', auth: '调试授权失效', network: '模型服务连接失败',
+    const reasons = { timeout: '模型响应超时', auth: this.host ? '模型鉴权失败，请核对服务地址与密钥后重启' : '调试授权失效', network: '模型服务连接失败',
       limited: '模型服务限流', format: '模型返回格式异常', invalid: '请求未通过校验', tools: '模型操作全部被拒绝' }
     this.failureReason = Object.hasOwn(reasons, code) ? reasons[code] : reasons.network
     if (!this.host && !this.failed && this.plan.length) this.onlinePlan = this.plan.slice()
@@ -236,6 +236,15 @@ class AgentSimulation extends BaseSimulation {
       this.cancel()
       this.log('现场有变化 · 重新考虑下一段')
     }
+    if (this.host && !this.manual) {
+      // Replies keep the floor. Only a spontaneous turn can give way to a question.
+      if (this.request?.draft?.brief?.question === '') this.cancel()
+      const line = this.current
+      if (line?.step && !line.isReply) {
+        if (line.track) line.track.yieldAtBoundary?.()
+        else line.yielding = true
+      }
+    }
     // Coalesce bursts; reconsider once after this line, avoiding a request per message.
     if (!this.manual && !this.thinking && !this.current) this.schedule(500, '新弹幕', true)
     return true
@@ -311,6 +320,8 @@ class AgentSimulation extends BaseSimulation {
 
   step() {
     this.advance()
+    if (this.current?.yielding && /[，。？！；,!?]$/.test(this.subtitle) &&
+        [...this.subtitle].length < this.current.letters.length) this.finish('自然插话')
     if (!this.manual) this.helper?.tick(this)
     if (!this.manual && !this.failed) this.desk.tick(this)
     if (this.standby || (this.wallNow && this.decide && (!this.failed || this.reconnecting) && this.wallNow() < this.wallBefore)) return
@@ -797,6 +808,10 @@ class AgentSimulation extends BaseSimulation {
     if (turn) {
       const entry = super.finish(reason)
       if (!this.manual) this.host?.heard(turn,entry.spoken)
+      if (this.host && !this.manual && !completed && turn.step &&
+          (reason === '自然插话' || this.host.pending || turn.step === '雪屋开场')) {
+        this.host.defer(turn,entry.spoken)
+      }
       Object.assign(entry, { reason, step: turn.step, manual: this.manual, authors: turn.authors })
       for (const author of turn.authors) {
         for (const row of this.audience.get(author).rows) {
@@ -843,7 +858,7 @@ class AgentSimulation extends BaseSimulation {
       return
     }
     if (!completed || this.serial > this.observed || this.wakeAt === null) {
-      this.schedule(650, completed ? '发言完成' : reason, true)
+      this.schedule(this.host && this.queue.length ? 120 : 650, completed ? '发言完成' : reason, true)
     }
   }
 

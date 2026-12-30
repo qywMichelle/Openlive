@@ -27,6 +27,14 @@ export class RecordedTrack {
     })
   }
 
+  yieldAtBoundary() {
+    if (this.replaced) return this.replaced.yieldAtBoundary?.()
+    if (!this.cues || this.stopped || this.cutAt != null) return
+    const ms = this.video.currentTime * 1000
+    const cue = this.cues.find(([,end]) => ms < end)
+    if (cue && cue !== this.cues.at(-1)) this.cutAt = Math.max(ms, ms < cue[0] ? ms : cue[1])
+  }
+
   // A timed caption is display-only. Never commit part of a recorded turn.
   get caption() {
     if (!this.cues || this.stopped) return
@@ -46,6 +54,7 @@ export class RecordedTrack {
     if (failed && !this.time && !this.stopped) {
       this.stop()
       this.replaced = this.fallback()
+      if (this.cutAt != null) this.replaced?.yieldAtBoundary?.()
       if (this.replaced) return this.replaced.progress()
     }
     if (failed) {
@@ -62,6 +71,10 @@ export class RecordedTrack {
         const fraction = Math.min(1,(ms-start)/(end-start))
         visible += Math.ceil([...text].length * fraction)
       }
+    }
+    if (!failed && !done && this.cutAt != null && currentTime*1000 >= this.cutAt) {
+      this.video.pause()
+      return { visible, played:0, remaining:0, interrupted:true }
     }
     return { visible, played:done ? this.length : 0, remaining:Math.max(0,duration-currentTime)*1000, done, failed:!!failed }
   }

@@ -28,7 +28,13 @@ const single = c4 && {
   chapters:['雪屋试戴'], script:[c4Text],
   goal:'随讲解自动展示围巾配色和格纹细节，回答提问时切换商品镜头。'
 }
-const movie = c4 && document.createElement('video')
+const movie = (c4 || hostMode) && document.createElement('video')
+let introAvailable = false
+function prepareIntro(enabled) {
+  if (!hostMode) return
+  introAvailable = enabled === true
+  if (introAvailable && !movie.src) movie.src = './cabin-c4.mp4'
+}
 if (movie) {
   movie.className = 'recordedTake'
   movie.setAttribute('aria-label','雪屋 C4 · 围巾试戴')
@@ -36,15 +42,21 @@ if (movie) {
   movie.preload = 'auto'
   movie.onloadeddata = () => paint()
   movie.onseeked = () => paint()
-  movie.src = 'data:video/mp4;base64,' + c4
+  if (c4) movie.src = 'data:video/mp4;base64,' + c4
 }
-function bind(voice, selected) {
-  if (selected === hostMode) return voice
+function bind(voice, selected, plan) {
+  if (selected === hostMode) {
+    if (!introAvailable || movie.error || movie.readyState < 1) return voice
+    plan.intro = c4Text
+    const opening = { chapters:['雪屋开场'], script:[c4Text] }
+    const takesForHost = new Map([[0,{video:movie,cues:c4Cues}]])
+    return bindTakes(voice,opening,takesForHost,stage,() => takesForHost.clear())
+  }
   if (selected !== single) return takes.bind(voice)
   const fixed = new Map([[0,{video:movie,cues:c4Cues}]])
   return bindTakes(voice,single,fixed,stage)
 }
-const details = single && installDetails(stage,controls,paint)
+const details = movie && installDetails(stage,controls,paint)
 const screen = canvas.getContext('2d', { alpha:false })
 const plate = document.createElement('canvas')
 plate.width = 1600
@@ -65,7 +77,7 @@ function hostReady(ok, detail = '') {
   host.title = ok ? '显示或隐藏 3D 讲解员' : String(detail).slice(0,120)
   host.disabled = !ok
   host.textContent = ok ? '动态主播' : '主播不可用'
-  togglePresenter(ok)
+  togglePresenter(ok && !(hostMode && active?.scene === hostMode && introAvailable))
 }
 host.onclick = () => togglePresenter(!hosted)
 const spectrum = new Uint8Array(512)
@@ -133,7 +145,7 @@ function paint() {
     lock === 'auto' && movie.readyState >= 2
   const recorded = !!video || preview
   if (video) video.hidden = lock !== 'auto'
-  details?.(active.scene === single, lock === 'auto' && video === movie ? video : null, photos)
+  details?.(active.scene === single || (active.scene === hostMode && !!video), lock === 'auto' && video === movie ? video : null, photos)
   stage.classList.toggle('recording',recorded)
   const t = active.time / 1000
   const next = active.scene === hostMode && lock === 'auto'
@@ -149,7 +161,7 @@ function paint() {
   const sound = recorded ? ' · 视频原声' : !active.current ? '' : track ? ' · 合成旁白' : ' · 仅字幕'
   const description = active.scene === single && track?.replaced ? '视频无法播放 · 已切换旁白'
     : preview ? 'C4 · 32.4 秒 · 八句口播'
-    : recorded && lock === 'auto' ? '本地口播视频 · 原声' : label + sound
+    : recorded && lock === 'auto' ? (active.scene === hostMode ? '云端 C4 录播 · 原声' : '本地口播视频 · 原声') : label + sound
   if (status.textContent !== description) {
     status.textContent = description
     canvas.setAttribute('aria-label',description)
@@ -215,4 +227,4 @@ Promise.all([decode(wear),decode(hold),decode(source,'avif'),scarfView(glb).catc
     status.textContent = '雪屋素材未能加载，请检查浏览器是否支持 AVIF。'
     for (const b of buttons) b.disabled = true
   })
-globalThis.OpenLiveCabin = { scene, single, hostMode, update, bind, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }
+globalThis.OpenLiveCabin = { scene, single, hostMode, update, bind, prepareIntro, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }

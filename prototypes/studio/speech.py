@@ -72,17 +72,29 @@ def segments(text):
     yield len(text), text[start:]
 
 
+def clauses(text):
+    """Prefer short spoken phrases; the hard cap bounds synthesis on unpunctuated text."""
+    start = 0
+    for end, char in enumerate(text, 1):
+        size = end - start
+        boundary = size >= 22 or (size >= 6 and char in "，,。！？；：!?;:、\n")
+        if boundary and re.search(r"\w", text[start:end]) and re.search(r"\w", text[end:]):
+            yield end, text[start:end]
+            start = end
+    yield len(text), text[start:]
+
+
 class Speech:
     def __init__(self, name, synthesize):
         self.name = name
         self.synthesize = synthesize
         self.lock = threading.Lock()
 
-    def stream(self, text):
+    def stream(self, text, *, short=False):
         import numpy as np
 
         try:
-            for end, part in segments(text):
+            for end, part in (clauses if short else segments)(text):
                 # A cancelled fetch can still have one inference in progress.
                 if not self.lock.acquire(timeout=45):
                     raise RuntimeError("Busy")
@@ -125,4 +137,5 @@ class Speech:
             or re.search(r"[\x00-\x08\ud800-\udfff]", line)
         ):
             raise HTTPException(422)
-        return StreamingResponse(self.stream(line), media_type="application/x-ndjson")
+        short = self.name == "kokoro" and request.headers.get("x-openlive-cadence") == "cabin"
+        return StreamingResponse(self.stream(line, short=short), media_type="application/x-ndjson")

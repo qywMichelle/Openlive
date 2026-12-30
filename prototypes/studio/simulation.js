@@ -182,7 +182,7 @@ class Simulation {
     }
     const turn = this.current
     if (turn?.track) {
-      const { visible, played, remaining, done, failed } = turn.track.progress()
+      const { visible, played, remaining, done, failed, interrupted } = turn.track.progress()
       if (!turn.visible && visible) {
         turn.start = this.time
         this.log('开始发言 · ' + turn.label)
@@ -199,6 +199,7 @@ class Simulation {
           turn.start = this.time
         }
       } else if (done) this.finish('说完')
+      else if (interrupted) this.finish('自然插话')
       return
     }
     if (turn && !turn.pending && this.speechRemaining <= 0) {

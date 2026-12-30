@@ -150,3 +150,51 @@ test('voice playback needs both the last audio frame and an explicit stream term
   assert.ok(gap.progress().failed)
   assert.ok(!gap.progress().done)
 })
+
+test('natural handoff drains just the current phrase and drops queued audio before onset', async t => {
+  const { VoiceOutput } = await import('./voice.mjs')
+  const sources = []
+  class Context {
+    currentTime = 0
+    state = 'running'
+    async resume() {}
+    async close() {}
+    createAnalyser() { return { connect() {} } }
+    createBuffer() { return { duration:1, getChannelData:()=>new Float32Array(2) } }
+    createBufferSource() {
+      const node = {start(){},connect(){},disconnect(){},stop(){this.stopped=true}}
+      sources.push(node)
+      return node
+    }
+  }
+  const prior = global.AudioContext
+  global.AudioContext = Context
+  t.after(()=>{global.AudioContext=prior})
+  const stream = [0,2,4].map(start=>JSON.stringify({start,end:start+2,rate:24000,pcm:'AQACAA=='}))
+    .join('\n') + '\n{"done":true}\n'
+  t.mock.method(global,'fetch',async (_,options)=>{
+    assert.equal(options.headers['X-OpenLive-Cadence'],'cabin')
+    return new Response(stream)
+  })
+  const output = new VoiceOutput(null,true)
+  t.after(()=>output.dispose())
+  const turn = output.play('甲乙丙丁戊己')
+  await new Promise(resolve=>setImmediate(resolve))
+  output.context.currentTime=.5
+  turn.yieldAtBoundary()
+  assert.equal(sources.length,3)
+  assert(!sources[0].stopped)
+  assert(sources[1].stopped && sources[2].stopped)
+  assert.equal(turn.progress().interrupted,false)
+  output.context.currentTime=1.1
+  assert.equal(turn.progress().played,2)
+  assert.equal(turn.progress().interrupted,true)
+  assert.equal(turn.progress().done,false)
+  turn.stop()
+  const queued = output.play('甲乙丙丁戊己')
+  queued.yieldAtBoundary()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(queued.progress().played,0)
+  assert.equal(queued.progress().interrupted,true)
+  assert.equal(sources.length,3)
+})
