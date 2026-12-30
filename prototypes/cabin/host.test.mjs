@@ -4,6 +4,17 @@ import { AgentSimulation } from '../studio/agent.js'
 import { cabinHost, hostShot } from './host.mjs'
 import { snowScene } from './scene.mjs'
 
+function finishReturn(sim, topic) {
+  assert(sim.current?.returning)
+  assert.match(sim.current.letters.join(''),topic)
+  const answered=sim.metrics.answered
+  const memory=sim.memory
+  sim.tick(Math.ceil(sim.speechRemaining/50)*50)
+  assert.equal(sim.metrics.answered,answered)
+  assert.equal(sim.memory,memory)
+  sim.tick(200)
+}
+
 function room(model,goal) {
   const sim = new AgentSimulation(cabinHost(snowScene([])),false,goal,model)
   sim.start()
@@ -41,6 +52,7 @@ test('interruptions and handovers preserve the beat, answers adjust the next top
   assert.equal(sim.queue.length,1)
   sim.release()
   sim.tick(7000)
+  finishReturn(sim,/围法/)
   assert.equal(sim.host.order[1][0],'流苏与下摆')
   assert.equal(sim.current.step,'围法比较')
   assert.equal(sim.metrics.answered,1)
@@ -64,6 +76,8 @@ test('only brief text, original speech, stale replies ignored and no calls for p
   assert.match(sim.current.letters.join(''),/售价/)
   assert.equal(requests.length,1)
   sim.tick(6000)
+  assert.equal(requests.length,1)
+  finishReturn(sim,/配色/)
   assert(requests[1].data.resume)
   requests[1].resolve({text:'把驼色铺开，让大家看清红线。'})
   await Promise.resolve()
@@ -163,9 +177,13 @@ test('a spoken prefix survives a natural break, and new chat cannot cut the answ
   assert(sim.current.isReply)
   tracks[2].done=true
   sim.tick(1200)
-  assert.equal(tracks[3].text,first.text.slice(first.played))
-  assert.equal(sim.host.recent.length,0)
+  assert(sim.current.returning)
+  assert.match(tracks[3].text,/弹幕.*配色/)
   tracks[3].done=true
+  sim.tick(250)
+  assert.equal(tracks[4].text,first.text.slice(first.played))
+  assert.equal(sim.host.recent.length,0)
+  tracks[4].done=true
   sim.tick(50)
   assert.deepEqual(sim.host.recent,[first.text])
   assert.equal(sim.host.pending,null)
@@ -342,6 +360,7 @@ test('a local viewing reply returns promptly to the interrupted opening',()=>{
   for(let i=0;i<160 && sim.current?.isReply;i++)sim.tick(50)
   assert.equal(sim.metrics.answered,1)
   sim.tick(200)
+  finishReturn(sim,/刚才的搭配/)
   assert.equal(sim.current?.step,'雪屋开场')
   assert.equal(sim.current.letters.join(''),'接着看细节。')
   assert.deepEqual(calls,[])
@@ -409,6 +428,7 @@ test('one named lead, then the requested close-up, then resume at the saved boun
   assert.equal(sim.metrics.answered,1)
   assert.equal(sim.covered.at(-1),sim.scene.replies[3][1])
   sim.tick(250)
+  finishReturn(sim,/宝宝们.*弹幕.*配色/)
   assert.equal(sim.current.letters.join(''),rest)
 })
 
@@ -454,4 +474,123 @@ test('only the answer can credit a product detail',()=>{
   assert(!sim.host.points.last.has('红线'))
   sim.host.heard({lead,isReply:true},lead+'红线在这里。')
   assert(sim.host.points.last.has('红线'))
+})
+
+function until(sim, condition, limit=24000) {
+  for(let i=0;i<limit && !condition();i+=50) sim.tick(50)
+  assert(condition())
+}
+
+test('cabin helper supplies fixed repeat answers, including bursts during a segue',()=>{
+  const sim=room()
+  sim.send('小林','标签在哪？')
+  until(sim,()=>sim.current?.returning)
+  const turn=sim.current
+  const rest=sim.host.pending.text
+  sim.send('阿远','标签在哪?')
+  sim.send('星野','标签在哪？')
+  sim.send('薄荷糖','标签在哪？')
+  assert.equal(sim.helper.count,1)
+  assert.deepEqual(sim.chat.find(m=>m.role==='helper').reply_to,[2])
+  assert.deepEqual(sim.observation('check').messages,[])
+  assert(!turn.yielding)
+  sim.togglePause()
+  sim.tick(5000)
+  assert.equal(sim.helper.count,1)
+  sim.togglePause()
+  sim.tick(3150)
+  assert.equal(sim.current,turn)
+  assert.equal(sim.helper.count,2)
+  assert.deepEqual(sim.chat.at(-1).reply_to,[3,4])
+  assert.equal(sim.queue.length,0)
+  finishReturn(sim,/弹幕里/)
+  assert.equal(sim.current.letters.join(''),rest)
+  assert.equal(sim.review().answered,4)
+  assert.equal(sim.review().duplicates,0)
+})
+
+test('a queued factual question waits ten seconds while the host retains the floor',()=>{
+  const sim=room()
+  sim.send('小林','能转一圈吗？')
+  until(sim,()=>sim.current?.isReply)
+  const answer=sim.current
+  sim.current.letters=[...'围巾怎么围。'.repeat(14)]
+  sim.send('薄荷糖','流苏是什么颜色？')
+  sim.tick(9950)
+  assert.equal(sim.helper.count,0)
+  sim.tick(200)
+  assert.equal(sim.current,answer)
+  assert.equal(sim.helper.count,1)
+  assert.equal(sim.chat.at(-1).reason,'超时补答')
+  assert.deepEqual(sim.chat.at(-1).reply_to,[2])
+  assert.equal(sim.queue[0].id,1)
+  until(sim,()=>sim.current?.returning)
+  assert.equal(sim.metrics.answered,2)
+})
+
+test('cabin helper respects the switch, spelling, scope, and manual takeover',()=>{
+  const scene=cabinHost(snowScene([]))
+  const off=new AgentSimulation(scene,false,'',null,null,false)
+  assert(!off.helper)
+  for(const key of ['价格多少','材质是什么','是真品吗','退款','标签在哪多少钱','订单123456','怎么搭配大衣','转一圈','水温怎么选']) {
+    assert.equal(scene.helperAnswer(key),null)
+  }
+  const sim=room()
+  sim.send('小林','流苏是什么颜色？')
+  until(sim,()=>sim.current?.isReply)
+  sim.takeover()
+  sim.send('星野','流苏是什么颜色？')
+  sim.tick(15000)
+  assert.equal(sim.helper.count,0)
+  assert.equal(sim.queue.length,2)
+  assert(!sim.returnPending)
+  assert(sim.say('我来回答。',[1,2]))
+  sim.tick(3000)
+  assert.equal(sim.metrics.answered,2)
+  assert(!sim.current)
+})
+
+test('new questions preempt the transition without replacing the saved beat',()=>{
+  const sim=room()
+  sim.send('小林','标签在哪里？')
+  until(sim,()=>sim.current?.returning)
+  const rest=sim.host.pending.text
+  sim.send('阿远','展开看看')
+  until(sim,()=>sim.current?.isReply)
+  assert.equal(sim.current.question,'展开看看')
+  until(sim,()=>sim.current?.returning)
+  assert(!sim.current.lead)
+  finishReturn(sim,/接着/)
+  assert.equal(sim.current.letters.join(''),rest)
+  assert.equal(sim.metrics.answered,2)
+  assert.equal(sim.host.recent.length,0)
+})
+
+test('invitations rotate, cool down and expire before the end of a programme',()=>{
+  const host=room().host
+  const first=host.returnLine(10000)
+  assert.match(first.lead,/弹幕/)
+  assert.equal(host.returnLine(99000).lead,'')
+  const second=host.returnLine(100000)
+  assert.notEqual(first.lead,second.lead)
+  assert.match(second.lead,/弹幕/)
+  assert(!host.returnLine(599000))
+})
+
+test('when an online host has claimed an item the helper never consumes that same ID',async()=>{
+  const requests=[]
+  const sim=room((brief)=>new Promise(resolve=>requests.push({brief,resolve})))
+  sim.send('小林','围巾是什么颜色？')
+  sim.tick(1200)
+  assert.equal(requests[1].brief.question,'围巾是什么颜色？')
+  sim.tick(12000)
+  assert.equal(sim.helper.count,0)
+  sim.send('阿远','围巾是什么颜色？')
+  requests[1].resolve({text:'这条是驼色底，格纹有深有浅。'})
+  await Promise.resolve()
+  assert.deepEqual(sim.current.reply_to,[1])
+  sim.tick(500)
+  assert.equal(sim.helper.count,1)
+  assert.deepEqual(sim.chat.at(-1).reply_to,[2])
+  assert.equal(sim.review().duplicates,0)
 })

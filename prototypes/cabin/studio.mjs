@@ -97,7 +97,7 @@ function bind(voice, selected, plan, voiceName) {
     voice.prepareMotion = presence.prepare
     if (voiceName === 'kokoro' && replyClips) {
       const local = new Map(replyClips)
-      voice.replyClip = (text, turn) => !active.manual && requestedShot(turn.question) ? local.get(text) : null
+      voice.replyClip = (text, turn) => !active.manual && (turn.returning || requestedShot(turn.question)) ? local.get(text) : null
     }
     if (frameButton.isConnected && framesOn()) {
       voice.frames = (id,n) => cabinFrames(id,n,true)
@@ -232,7 +232,7 @@ function paint() {
   const answer = narrating && turn?.isReply && !introducing ? turn : null
   const requested = answer && requestedShot(answer.question)
   // These full shots already contain a close-up or a moving 3D view.
-  const full = introducing || requested && requested !== 'hold' || (narrating && presence.available &&
+  const full = turn?.returning || introducing || requested && requested !== 'hold' || (narrating && presence.available &&
     (turn?.step === '流苏与下摆' || turn?.step === '围法比较'))
   const withDetails = details?.(active.scene === single || active.scene === hostMode,
     automatic && video === movie ? video : null, photos, (narrating && !full) || (video && video === coat) ? active : null, automatic)

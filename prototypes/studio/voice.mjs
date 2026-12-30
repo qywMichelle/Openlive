@@ -35,7 +35,10 @@ export class VoiceOutput {
   play(text,turn) {
     if (this.clips && !Object.hasOwn(this.clips, text)) return null
     let track
-    if (this.next?.text === text && !this.next.track.failed && !turn?.isReply &&
+    if (turn?.returning) {
+      // Keep the prepared narration muted until the host finishes the segue.
+      track = new SpeechTrack(this,text,false,turn)
+    } else if (this.next?.text === text && !this.next.track.failed && !turn?.isReply &&
         this.allowFrames?.() !== false) {
       track = this.next.track
       this.next = null

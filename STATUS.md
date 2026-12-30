@@ -1,6 +1,11 @@
-# OpenLive v0.9 · 雪屋弹幕接话
+# OpenLive v0.9 · 雪屋答后过渡与文字小助手
 
-2026-12-30。Mac 当前试播位于 .worktrees/ava-27 的 feat/ava-27-cabin-chat，基于 077c3dc。仅本地，未推送或合并 main，旧版窗口保留。
+2026-12-30。Mac 当前试播为 .worktrees/ava-28 的 feat/ava-28-cabin-return，基于 721da60。仅本地，未推送或合并 main，旧窗口保留。
+
+## AVA-28 雪屋答后过渡与文字小助手
+
+- [8130 试播](http://127.0.0.1:8130/?host=1&opening=coat&qs=1)复用 8122 的文字服务。主播一轮答完后邀请弹幕，再接回原主题。按 Owner 选择默认开启模拟弹幕小助手，文字补答重复和久等的围巾常见问题。开播前可关闭。见 [AVA-28 说明和验收](docs/tasks/ava-28-cabin-return.md)。
+- 本机私有构建、393 项测试、Chrome 双人问答及四人连发通过。实际使用 Kokoro 和本地讲解，未调用真实 DeepSeek 或 GPU。下一步长场试听需关注过渡频率和自由问题的首音。
 
 ## AVA-27 雪屋弹幕接话
 

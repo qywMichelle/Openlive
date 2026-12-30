@@ -381,6 +381,21 @@ test('a named introduction and the cached answer share one clock and one complet
   assert.equal(wanted.length,1)
   assert(cached.complete && !cached.failed)
   cached.stop()
+
+  // A segue gets its own local audio without discarding the prepared tail.
+  output.prepare('续讲')
+  await tick()
+  const prepared = output.next.track
+  const bridge = output.play(lead+answer,{returning:true,lead})
+  await tick()
+  assert(bridge.complete && !bridge.frames)
+  assert.equal(output.next.track,prepared)
+  assert(prepared.silent)
+  bridge.stop()
+  assert.equal(output.play('续讲'),prepared)
+  assert(!prepared.silent)
+  assert.deepEqual(wanted,[lead,'续讲'])
+  prepared.stop()
   output.replyClip = ()=>clip(5)
   const bad = output.play(lead+answer,{isReply:true,lead})
   await tick()

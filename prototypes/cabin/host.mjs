@@ -159,10 +159,40 @@ function pick(text) {
   return best
 }
 
+// Short invitations alternate across the room, not once per viewer.
+const returns = {
+  '配色观察':'咱们接着看这条围巾的配色。',
+  '领口搭配':'咱们接着看领口怎么搭。',
+  '围法比较':'咱们接着试试刚才的围法。',
+  '流苏与下摆':'咱们再回到围巾的下摆。',
+  '穿搭场景':'咱们接着聊平时怎么穿。',
+  '选择与回顾':'咱们接着挑挑适合自己的搭法。',
+  '雪屋开场':'咱们接着看刚才的搭配。'
+}
+const invitations = [
+  '宝宝们，有问题就发在弹幕里，我看到就来答。',
+  '还想看哪儿，宝宝们在弹幕里告诉我呀。'
+]
+const briefReturns = ['好，咱们接着看。','来，咱们接着往下聊。']
+export const returnClips = [...invitations,...Object.values(returns),...briefReturns]
+
+// Restrict written replies to facts visible in this room's catalog.
+export function cabinAnswer(key) {
+  const q = key.replace(/^请问/,'').replace(/^(?:这条|这款)?围巾/,'')
+  if (/^(标签|吊牌)(在哪儿?|在哪里|呢)$/.test(q)) return '看围巾右下方，流苏上面有两枚小标签。'
+  if (/^(流苏|下摆)(在哪儿?|在哪里|呢)$/.test(q)) return '流苏就在围巾两端，顺着格纹看到下摆就能找到。'
+  if (/^流苏(是什么颜色|什么颜色|有几种颜色)$/.test(q)) return '流苏以驼色为主，中间能看到几缕深色。'
+  if (/^(是什么颜色|什么颜色|底色是什么|底色是什么颜色|什么配色|是什么配色)$/.test(q)) return '这条围巾是驼色底，有深浅格纹和细红线。'
+  if (/^(有红线吗|红线在哪儿?|红线在哪里)$/.test(q)) return '有细红线，沿着深色格纹旁边找就能看到。'
+  if (/^(怎么围|怎么戴|怎么围好看)$/.test(q)) return '可以把一端留长，松松绕一圈，再让两端自然垂在身前。'
+  return null
+}
+
 export function cabinHost(scene) {
   return {
     ...scene, id:'cabin-host', title:'雪屋 · 十分钟自主试播',
     goal:'用十分钟讲清驼色格纹围巾的配色、围法和日常搭配。优先回答观众，未知参数不猜测。',
+    helperAnswer:cabinAnswer,
     makeHost: goal => new Host(goal,scene)
   }
 }
@@ -182,6 +212,18 @@ class Host {
     this.intro = null
     this.introDone = false
     this.resume = false
+    this.invitedAt = -Infinity
+    this.invitations = this.shortReturns = 0
+  }
+
+  returnLine(time) {
+    if (this.ended(time/1000) || time >= 596000) return ''
+    const topic = this.intro && !this.introDone ? '雪屋开场' : this.order[this.index][0]
+    if (time-this.invitedAt < 90000 || time >= 590000) {
+      return {lead:'',text:briefReturns[this.shortReturns++ % briefReturns.length]}
+    }
+    this.invitedAt = time
+    return {lead:invitations[this.invitations++ % invitations.length],text:returns[topic]}
   }
 
   replyLead(name,question,group) {
@@ -219,6 +261,7 @@ class Host {
   }
 
   heard(turn,spoken) {
+    if (turn.returning) return
     // Repeating the question does not count as explaining its selling point.
     this.points.heard(spoken.slice(turn.lead?.length || 0),this.recent.length)
     if (turn.step && spoken.length >= 3) {
@@ -327,7 +370,7 @@ export function readingQuestion(turn, spoken) {
 }
 
 export function hostShot(current, spoken, withDetails = false) {
-  if (readingQuestion(current,spoken)) return 'wear'
+  if (current?.returning || readingQuestion(current,spoken)) return 'wear'
   if (current?.lead) spoken = spoken.slice(current.lead.length)
   if (!current) return 'wear'
   const requested = current.isReply && requestedShot(current.question)

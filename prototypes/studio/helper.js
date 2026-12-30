@@ -52,27 +52,55 @@ function localAnswer(topic, text) {
 }
 
 class ChatHelper {
-  constructor(topic) {
+  constructor(topic, answers = null) {
     this.topic = topic
+    this.answers = answers
     this.topics = new Map()
+    this.waiting = new WeakSet()
     this.recent = []
     this.count = this.next = this.checkAt = 0
   }
 
   observe(message) {
-    if (!publicQuestion(message.text)) return
     const key = questionKey(message.text)
+    if (this.answers ? !this.answers(key) : !publicQuestion(message.text)) return
     const last = this.topics.get(key)
     const repeated = last && message.time - last.time <= 120000
-    const answer = last?.answer || localAnswer(this.topic, message.text)
+    const answer = this.answers ? this.answers(key) : last?.answer || localAnswer(this.topic, message.text)
     this.topics.delete(key)
-    this.topics.set(key, { answer, time: message.time, repeated })
+    this.topics.set(key, { answer, time: message.time, repeated, first: repeated ? last.first : message.id })
     if (this.topics.size > 128) this.topics.delete(this.topics.keys().next().value)
+  }
+
+  permits(message, text) {
+    return this.answers ? this.answers(questionKey(message.text)) === text : publicQuestion(message.text)
   }
 
   eligible(message, time) {
     const group = this.topics.get(questionKey(message.text))
-    return !!group && publicQuestion(message.text) && (time - message.time >= 10000 || (group.repeated && time - group.time >= 300))
+    if (this.waiting.has(message)) return true
+    if (!group) return false
+    if (this.answers) return time - message.time >= 10000 || (group.repeated && message.id !== group.first)
+    return publicQuestion(message.text) && (time - message.time >= 10000 || (group.repeated && time - group.time >= 300))
+  }
+
+  // Leave simultaneous first-time questions together for a single spoken reply.
+  reserved(sim, message) {
+    if (this.waiting.has(message)) return false
+    if (!this.answers) return message.id <= sim.request?.serial
+    if (sim.request?.draft?.calls.some(call=>call.reply_to?.includes(message.id))) return true
+    const group = this.topics.get(questionKey(message.text))
+    return group?.repeated && message.id !== group.first && sim.pendingId(group.first)
+  }
+
+  supplement(sim, message) {
+    if (!this.answers || !this.eligible(message,sim.time) || this.reserved(sim,message)) return false
+    // During the rate limit, keep repeats available to tick() but out of speech.
+    if (sim.time < this.next) {
+      this.waiting.add(message)
+      return true
+    }
+    return sim.replyInChat([message.id],this.answers(questionKey(message.text)),'重复提问')
   }
 
   context(messages, time) {
@@ -88,11 +116,11 @@ class ChatHelper {
     // Give the host exclusive use of the questions it is currently deciding on.
     const groups = new Map()
     for (const message of sim.queue) {
-      if (message.id <= sim.request?.serial || !this.eligible(message, sim.time) ||
+      if (!this.eligible(message, sim.time) || this.reserved(sim,message) ||
           sim.current?.reply_to.includes(message.id) ||
           sim.prepared?.replies.some(m => m.id === message.id)) continue
       const key = questionKey(message.text)
-      const info = this.topics.get(key)
+      const info = this.topics.get(key) || {answer:this.answers?.(key),repeated:true}
       if (!info.answer) continue
       if (!groups.has(key)) groups.set(key, { ...info, ids: [] })
       const ids = groups.get(key).ids

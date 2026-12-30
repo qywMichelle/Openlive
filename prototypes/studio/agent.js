@@ -100,7 +100,8 @@ class AgentSimulation extends BaseSimulation {
     this.notBefore = this.observed = this.serial = this.batch = 0
     this.products = this.scene.products || Shelf.products(this.scene.title)
     this.desk = new AssistantDesk(this.scene.title, decide ? assist : null)
-    this.helper = chatEnabled && !this.host ? new ChatTools.ChatHelper(this.scene.title) : null
+    this.helper = chatEnabled && (!this.host || this.scene.helperAnswer)
+      ? new ChatTools.ChatHelper(this.scene.title, this.scene.helperAnswer) : null
     this.lastAudienceTime = 0
     this.covered = []
     this.lastSpokenSerial = -1
@@ -235,6 +236,8 @@ class AgentSimulation extends BaseSimulation {
     if (!this.manual) {
       if (!this.host) this.desk.observe(message, this.time)
       this.helper?.observe(message)
+      // A repeat with a known written answer need not interrupt ongoing speech.
+      if (this.host && this.helper?.supplement(this,message)) return true
     }
     this.clearGuard()
     // New input invalidates a speculative continuation, but never cuts live speech.
@@ -247,7 +250,7 @@ class AgentSimulation extends BaseSimulation {
       // Replies keep the floor. Only a spontaneous turn can give way to a question.
       if (this.request?.draft?.brief?.question === '') this.cancel()
       const line = this.current
-      if (line?.step && !line.isReply) {
+      if ((line?.step || line?.returning) && !line.isReply) {
         if (line.track) line.track.yieldAtBoundary?.()
         else line.yielding = true
       }
@@ -348,8 +351,12 @@ class AgentSimulation extends BaseSimulation {
     }
   }
 
+  needsSpeech(message) {
+    return !this.current?.reply_to.includes(message.id) && !this.helper?.waiting.has(message)
+  }
+
   observation(reason) {
-    const available = this.queue.filter(m => !this.current?.reply_to.includes(m.id))
+    const available = this.queue.filter(m => this.needsSpeech(m))
     const messages = sample(available)
     const pending = new Set(messages.flatMap(m => m.ids))
     // Do not present a viewer's old text to the host as fresh input.
@@ -380,7 +387,7 @@ class AgentSimulation extends BaseSimulation {
   prepareCabin() {
     const line = this.current
     if (!line?.visible || !this.voice?.prepare || this.manual || this.thinking || this.ahead ||
-        line.considered || this.reconnecting || this.queue.some(m=>this.pendingId(m.id))) return
+        line.considered || this.reconnecting || this.queue.some(m=>this.needsSpeech(m))) return
     const left = this.speechRemaining
     if (!left || left > (this.voice.prepareLeadMs || 4800) || !(line.track?.complete || line.track?.video)) return
     line.considered = true
@@ -429,6 +436,17 @@ class AgentSimulation extends BaseSimulation {
 
   think(reason, preparing = false) {
     this.wakeAt = null
+    if (this.returnPending && !this.queue.some(m=>this.needsSpeech(m)) && !this.current && !this.manual) {
+      this.returnPending = false
+      const cue = this.host.returnLine(this.time)
+      if (cue) {
+        this.summary = '接回讲解'
+        this.current = {returning:true,label:this.summary,lead:cue.lead,step:null,
+          isReply:false,authors:[],replies:[],reply_to:[],serial:this.serial}
+        this.begin(this.current,cue.lead + cue.text)
+        return
+      }
+    }
     const input = this.observation(this.reconnecting ? '手动重连，接续实播内容' : reason)
     if (this.reconnecting && this.onlinePlan) {
       input.plan = this.onlinePlan.slice()
@@ -652,7 +670,7 @@ class AgentSimulation extends BaseSimulation {
         /https?:|www\.|@|[<>]|[0-9]{7}|加微信|私信|退款|下单|库存|保证|发货|赔付|付款|订单/i.test(text)) return false
     const messages = this.queue.filter(m => ids.includes(m.id))
     if (messages.length !== ids.length || messages.some(m =>
-        !this.helper.eligible(m, this.time) || !ChatTools.publicQuestion(m.text) ||
+        !this.helper.eligible(m, this.time) || !this.helper.permits(m, text) ||
         ChatTools.questionKey(m.text) !== ChatTools.questionKey(messages[0].text) ||
         this.current?.reply_to.includes(m.id) || this.prepared?.replies.some(r => r.id === m.id))) return false
     if (reason === '主播委派' && !Shelf.validQuote(this.scene.title, messages[0].text, text)) return false
@@ -923,7 +941,7 @@ class AgentSimulation extends BaseSimulation {
         entry.reply_to = turn.reply_to.slice()
         this.recordReply(turn.replies, this.manual ? '人工已答' : '主播已答', turn)
         if (this.manual) this.transferred = this.transferred.filter(m => !turn.reply_to.includes(m.id))
-        if (!this.manual) {
+        if (!this.manual && !turn.returning) {
           this.covered.push(entry.spoken.slice(turn.lead?.length || 0))
           if (this.covered.length > 12) this.covered.shift()
           this.lastSpokenSerial = turn.serial
@@ -932,6 +950,7 @@ class AgentSimulation extends BaseSimulation {
         if (turn.waitAfter && this.serial === turn.seen) this.schedule(turn.waitAfter, '等待结束')
         this.queue = this.queue.filter(m => !turn.reply_to.includes(m.id))
         const finished = !this.host || (!this.manual && this.host.completed(turn,this.time))
+        if (!this.manual && turn.isReply && this.host?.returnLine) this.returnPending = true
         if (finished && turn.step && !this.done.includes(turn.step)) this.done.push(turn.step)
       }
     }
@@ -950,8 +969,8 @@ class AgentSimulation extends BaseSimulation {
       return
     }
     if (!completed || this.serial > this.observed || this.wakeAt === null) {
-      const resumeOpening = completed && turn?.isReply && this.host?.intro && !this.host.introDone
-      const delay = this.host && this.queue.length ? 120 : this.ahead || resumeOpening || (completed && turn?.lead) ? 150 : 650
+      const resume = completed && (turn?.returning || this.returnPending)
+      const delay = this.host && this.queue.some(m=>this.needsSpeech(m)) ? 120 : this.ahead || resume ? 150 : 650
       this.schedule(delay, completed ? '发言完成' : reason, true)
     }
   }
@@ -968,6 +987,7 @@ class AgentSimulation extends BaseSimulation {
     if (this.phase !== 'live' || this.manual) return
     this.finish('停止发言')
     this.clearGuard()
+    this.returnPending = false
     this.manual = true
     this.help = reason
     this.log('人工接管' + (reason ? ' · ' + reason : ''))

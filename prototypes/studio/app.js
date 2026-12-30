@@ -492,10 +492,11 @@ function render() {
   start.querySelector('use').setAttribute('href', live ? '#pause' : '#play')
   const agent = sim instanceof AgentSimulation
   byId('interrupt').disabled = !live || (!current && !sim.thinking)
-  byId('helperRow').hidden = !agent || !!sim.host
+  byId('helperRow').hidden = !agent || (!!sim.host && !sim.scene.helperAnswer)
   chatHelper.disabled = live || paused
+  const helperHint = sim.host ? '补答重复或等候满 10 秒的常见问题' : '补答漏问和重复提问'
   setText('helperStatus', !chatHelper.checked ? '已关闭' : sim.manual ? '接管中 · 已暂停'
-    : !live && !paused && sim.phase !== 'ended' ? '补答漏问和重复提问' : '已发 ' + (sim.helper?.count || 0) + ' 条文字回复')
+    : !live && !paused && sim.phase !== 'ended' ? helperHint : '已发 ' + (sim.helper?.count || 0) + ' 条文字回复')
   byId('research').hidden = !agent
   byId('researchOptions').hidden = !!sim.scene.cabin || !researchAvailable || brain.value !== 'ai'
   smart.disabled = web.disabled = live || paused
