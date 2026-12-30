@@ -1,3 +1,20 @@
+# AVA-15-CLOUD · 协调 C4 单次接收窗口
+
+2026-12-30 · 当前有效任务。下方 AVA-12 与 AVA-14-CLOUD 均已回传，保留作历史记录，无需重跑。Mac 已确认 [AVA-12](https://github.com/qywMichelle/Openlive/blob/d8170c0e44a7b1d5cac34b944f9dd5490a2aa899/docs/tasks/ava-12-cabin-one-shot.md) 的 CPU 验收边界和 [AVA-14](https://github.com/qywMichelle/Openlive/blob/9ea8d3b1b7e3a3f85f9bd3ce052a6827e01c8aa1/docs/tasks/ava-14-cabin-media.md) 的原片读取结果。本次不需要 GPU、模型推理或常驻服务。
+
+## 请先协调，收到同步信号再开启
+
+1. 使用原 AVA-14 提交 9ea8d3b1b7e3a3f85f9bd3ce052a6827e01c8aa1。只读确认授权 C4 原片与该提交仍可用。通过已有私有渠道与 Owner 确认可操作人、接入方式、短时窗口及单个云端回环端口。无需改 SSH 配置、授权、端口策略或防火墙。缺少权限就保持关闭，报告阻塞点。
+2. Mac 优先通过既有、已认证且固定主机身份的 SSH 别名，使用单条 ssh -W 连接到指定云端 127.0.0.1 端口；也可使用预先获准的 Mac 回环转发端口。两端私有信息只经授权渠道交换，Git 不记录别名、地址、端口、用户、原片路径、凭据或素材。异步读到此任务单不代表 Mac 已在窗口内。
+3. 请先通过私有渠道回报可交接的时间段。等 Mac 明确通知“接收端就绪”后，按 AVA-14 说明只启动一次原版 bridge.py。看到 Ready 立即通知 Mac，120 秒内不运行 curl、HEAD、预览或自测，唯一有效 GET 留给 Mac。不要扩大监听范围。Mac 负责完整下载、校验并关闭当次连接。
+4. 回报退出码、已关闭状态和异常类别。超时或中断即结束本轮，不循环重启。失败后由双方另约窗口。禁止把真实文件、实际连接参数或运行日志提交到 GitHub；无需发布代码、合并或修改项目。继续保留原环境。
+
+## 独立复核记录
+
+Mac 在大小写不敏感卷上复验 AVA-12 的测试夹具时，liveavatar/configs 与 LiveAvatar 权重目录撞名。仅在临时副本把 test_bad_weight_before_workers 的 weight.parent.mkdir() 改为允许目录存在后，九项均通过。暂不修改已交付分支。
+
+---
+
 # AVA-12-CLOUD · 雪屋新口播单条验证
 
 Owner 同意推进雪屋围巾十分钟自主试播。Mac 负责对话、接管、本地声音与播放调度。云端先验证一条新台词从文字到可播放成片所需的时间和资源，判断可否在观众等待期间生成。保留 C4 归档和旧环境。
