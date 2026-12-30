@@ -419,3 +419,23 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   #c4Detail { animation:detailIn .22s ease-out }
   @keyframes detailIn { from { opacity:0; transform:translate(6%,-50%) } }
 }
+
+/* Keep the local silent presenter inside the same contained 16:9 stage as C4. */
+#stage.snow #cabinPresenter {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
+  z-index:1; pointer-events:none; background:#17100e;
+}
+#stage.snow #cabinPresenter[data-view=corner], #stage.snow .recordedTake.cornerTake {
+  inset:auto; right:calc(50% - min(47.5cqw,84.44cqh)); bottom:calc(50% - min(25.7cqw,45.69cqh));
+  width:min(15cqw,26.67cqh); height:min(16.2cqw,28.8cqh); object-fit:cover;
+  border:clamp(1px,.25cqw,3px) solid #fff6e9; border-radius:min(1.65cqw,3cqh);
+  box-shadow:0 3px 15px #3714094d;
+}
+#stage.snow.cabinCorner #c4Detail {
+  top:calc(50% - min(7.6cqw,13.5cqh)); width:min(21cqw,37.33cqh);
+  left:calc(50% + min(26.5cqw,47.11cqh));
+}
+#stage.snow.cabinCorner #subtitle, #stage.snow:has(.cornerTake) #subtitle {
+  max-width:min(58cqw,103cqh);
+}
+#snowControls #cabinPresence { border:1px solid #d9bfae }

@@ -296,6 +296,7 @@ export function hostShot(current, spoken, withDetails = false) {
   // Keep the context shot steady while the inset shows the actual product.
   if (withDetails) {
     if (current.step === '围法比较') return 'model'
+    if (current.step === '流苏与下摆') return 'source'
     return current.step === '配色观察' ? 'hold' : 'wear'
   }
   if (/标签|吊牌/.test(spoken)) return 'label'

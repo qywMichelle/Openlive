@@ -58,7 +58,7 @@ async function refreshBrain() {
     if (res.ok) {
       const info = await res.json()
       showIdle(info.qsIdle)
-      cabin?.prepareIntro?.(info.c4, info.cabinFrames, info.coat)
+      cabin?.prepareIntro?.(info.c4, info.cabinFrames, info.coat, info.cabinMotion)
       if (info.voice && !mediaRequested) {
         setupMedia(info)
         if (!info.avatar) cabin?.hostReady(false)

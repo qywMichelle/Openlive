@@ -3,6 +3,7 @@ import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
 import { mountAvatar } from '../studio/avatar.js'
 import { cabinHost, hostShot, requestedShot } from './host.mjs'
+import { composition, installPresence } from './presence.mjs'
 import { cabinFrames } from './frames.mjs'
 import { installDetails } from './details.mjs'
 import { c4Text, c4Cues } from './c4.mjs'
@@ -55,12 +56,14 @@ frameButton.title = '只为下段主动讲解向画面服务发送合成语音�
 frameButton.setAttribute('aria-pressed','false')
 frameButton.onclick = () => frameButton.setAttribute('aria-pressed',String(!framesOn()))
 function framesOn() { return frameButton.getAttribute('aria-pressed') === 'true' }
-function prepareIntro(enabled, frames, sample) {
+const presence = hostMode && installPresence(stage,controls,paint)
+function prepareIntro(enabled, frames, sample, motion) {
   if (!hostMode) return
   if (frames === true && !frameButton.isConnected) {
     controls.prepend(frameButton)
     frameButton.hidden = active?.scene !== hostMode
   }
+  if (motion && enabled) presence.load()
   introAvailable = enabled === true
   if (introAvailable && !movie.src) movie.src = './cabin-c4.mp4'
   if (sample && !coat.src) {
@@ -91,6 +94,7 @@ if (movie) {
 }
 function bind(voice, selected, plan, voiceName) {
   if (selected === hostMode) {
+    voice.prepareMotion = presence.prepare
     if (voiceName === 'kokoro' && replyClips) {
       const local = new Map(replyClips)
       voice.replyClip = (text, turn) => !active.manual && requestedShot(turn.question) ? local.get(text) : null
@@ -215,14 +219,19 @@ function paint() {
   const preview = active.scene === single && active.phase === 'ready' &&
     lock === 'auto' && movie.readyState >= 2
   const recorded = !!video || preview
-  if (video) video.hidden = lock !== 'auto'
+  if (video) {
+    const corner = active.scene === hostMode && lock !== 'auto' && presence.available && !active.manual
+    video.hidden = lock !== 'auto' && !corner
+    video.classList.toggle('cornerTake',corner)
+  }
   const speaking = !active.manual && ['live','paused'].includes(active.phase)
   const automatic = lock === 'auto' && speaking
   const narrating = active.scene === hostMode && speaking && !recorded
   const turn = active.current
   const requested = narrating && turn?.isReply && requestedShot(turn.question)
   // These full shots already contain a close-up or a moving 3D view.
-  const full = requested && requested !== 'hold'
+  const full = requested && requested !== 'hold' || (narrating && presence.available &&
+    (turn?.step === '流苏与下摆' || turn?.step === '围法比较'))
   const withDetails = details?.(active.scene === single || active.scene === hostMode,
     automatic && video === movie ? video : null, photos, (narrating && !full) || (video && video === coat) ? active : null, automatic)
   const face = narrating && automatic && track?.frame
@@ -247,7 +256,17 @@ function paint() {
   }
   const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
   const sound = recorded ? ' · 视频原声' : !active.current ? '' : track ? ' · 合成旁白' : ' · 仅字幕'
-  const description = face ? '已备讲解 · 本地语音'
+  const layout = composition(turn,lock,shot,pending,presence?.layout)
+  const cornerFrame = face && layout === 'corner' && presence?.available
+  const present = presence?.show(active.scene === hostMode ? active : null,
+    narrating && (!face || cornerFrame) && !hosted && !active.voiceFailed && active.voice && !active.standby && layout,
+    cornerFrame ? face : null)
+  const corner = (present && layout === 'corner') || video?.classList.contains('cornerTake')
+  stage.classList.toggle('cabinCorner',!!corner)
+  const description = face && present ? label + ' · 已备主播小窗'
+    : face ? '已备讲解 · 本地语音'
+    : present && layout === 'main' ? '雪屋主播 · 本地动作'
+    : present ? label + ' · 主播小窗'
     : video && video === coat && lock === 'auto' ? '大衣搭配 · 已备短片'
     : active.scene === single && track?.replaced ? '视频无法播放 · 已切换旁白'
     : preview ? 'C4 · 32.4 秒 · 八句口播'
@@ -256,10 +275,11 @@ function paint() {
     status.textContent = description
     canvas.setAttribute('aria-label',description)
   }
-  if (face) {
+  if (face && !present) {
     const width = face.height * canvas.width / canvas.height
     return screen.drawImage(face,(face.width-width)/2,0,width,face.height,0,0,canvas.width,canvas.height)
   }
+  if (present && layout === 'main') return
   if (preview) return screen.drawImage(movie,0,0,canvas.width,canvas.height)
   if (recorded && lock === 'auto') return
   const elapsed = t - start
@@ -277,13 +297,15 @@ function paint() {
   } else if (shot === 'model' && view) {
     yaw = angle
     modelFrame(context,view,[angle-.32,.17,zoom],true)
-  } else product(context,photos.source,Math.min(6,elapsed),shot === 'label')
+  } else product(context,photos.source,Math.min(6,elapsed),shot === 'label',corner)
   composite()
 }
 function update(sim) {
   takes.update(sim)
   if (sim === active) return paint()
   if (!sim.scene.cabin && !active) return
+  presence?.show(null,null)
+  stage.classList.remove('cabinCorner')
   active = sim.scene.cabin ? sim : null
   details?.(sim.scene === single,null,photos)
   openingButton.hidden = frameButton.hidden = sim.scene !== hostMode

@@ -1,13 +1,22 @@
-# OpenLive v0.9 · 雪屋连续口播
+# OpenLive v0.9 · 雪屋主播常驻
 
-2026-12-30。当前日常试播使用 .worktrees/ava-18，分支 feat/ava-18-cabin-flow，基于 baeb87a。见 [AVA-18 连续口播与验收](docs/tasks/ava-18-cabin-flow.md)、[AVA-17 断点续播](docs/tasks/ava-17-cabin-resume.md)、[AVA-16 讲解记忆](docs/tasks/ava-16-cabin-details.md)。未推送或合并 main。
+2026-12-30。Mac 当前试播位于 .worktrees/ava-26 的 feat/ava-26-cabin-presence，基于 3e20b16。功能与测试仅在本地，未推送或合并 main。旧窗口仍使用各自的代码。
+
+## AVA-26 雪屋主播常驻
+
+- [试播入口](http://127.0.0.1:8127/?host=1&opening=coat&qs=1)复用 8122 的 DeepSeek 文字服务。主播常驻默认开启，普通讲解配商品细节小窗，看货和回复弹幕时主播缩至右下。开场后使用同一位主播的 C4 无声动作跟随本地合成音，动作会重复，无法逐字对口型。
+- [使用说明与复验](docs/tasks/ava-26-cabin-presence.md)记录了 382 项测试、私有构建、Chrome 真实开场和本机 OLV1 替身切换。没有开启云端推理。下一步用十分钟场次核对重复动作、弹幕首音和画面覆盖，真实新口型待独立 GPU 窗口评估。
+
+## AVA-18 文字服务与连续口播
+
+8122 服务使用 .worktrees/ava-18，分支 feat/ava-18-cabin-flow，基于 baeb87a。见 [AVA-18 连续口播与验收](docs/tasks/ava-18-cabin-flow.md)、[AVA-17 断点续播](docs/tasks/ava-17-cabin-resume.md)、[AVA-16 讲解记忆](docs/tasks/ava-16-cabin-details.md)。未推送或合并 main。
 
 - Mac 互动版入口已更新为 8122。旧 8120 保留但停用其保活。QS DeepSeek 请求已显式关闭思考，专用端点返回正常，未提供推理 token 计数。启动器和素材只在本机。
 - 雪屋提前准备下一段文字与本地音频。两个短场各测四次衔接，Web Audio 平均段间空隙从 3.60 秒降到 0.24 秒。真实 C4 及讲解三问通过，348 项回归通过。最终版未做新一轮完整十分钟真人试听。
 
 ## AVA-25 文字模型异常恢复
 
-- 独立修复分支 fix/ava-25-cabin-recovery 基于 f57d937。Mac 当前建议入口为 8126，复用 8122 的 DeepSeek 文字服务。8125 原试播仍可继续，未替换原窗口。代码仅本地。
+- 独立修复分支 fix/ava-25-cabin-recovery 基于 f57d937。Mac 上一版入口为 8126，复用 8122 的 DeepSeek 文字服务。8125 原试播仍可继续，未替换原窗口。代码仅本地。
 - [诊断与浏览器复验](docs/tasks/ava-25-cabin-recovery.md)记录了单次模型异常后的自动恢复及连续失败处理。373 项测试通过。旧会话的原始错误码未知。
 
 ## AVA-24 弹幕与看货镜头

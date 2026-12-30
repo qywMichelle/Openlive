@@ -145,6 +145,8 @@ class SpeechTrack {
         this.prepareFrames(part)
       }
     }
+    // Optional local motion must never turn a valid audio buffer into a failed track.
+    try { this.output.prepareMotion?.(part,last) } catch { /* keep the audio */ }
     this.prefixSeconds += buffer.duration
   }
 

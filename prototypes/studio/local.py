@@ -12,6 +12,7 @@ from urllib.error import HTTPError, URLError
 import cabin_frames
 import cabin_host
 import cabin_media
+import cabin_motion
 import llm
 import qs_idle
 import research
@@ -57,6 +58,7 @@ def create_app(
     c4_source=None,
     frame_port=None,
     coat_source=None,
+    presence=False,
 ):
     # Keep the original positional QS/offline entry point for existing launchers.
     if endpoint is not None or key is not None:
@@ -124,6 +126,24 @@ def create_app(
                     media_type="video/mp4",
                     headers={"Cross-Origin-Resource-Policy": "same-origin"},
                 )
+
+            if presence:
+                try:
+                    samples = cabin_motion.build(movie)
+                except ValueError:
+                    media["cabinMotion"] = False
+                else:
+                    media["cabinMotion"] = True
+
+                    @app.get("/cabin-motion.bin")
+                    async def motion(request: Request):
+                        if request.headers.get("sec-fetch-site") != "same-origin":
+                            raise HTTPException(403)
+                        return Response(
+                            samples,
+                            media_type="application/octet-stream",
+                            headers={"Cross-Origin-Resource-Policy": "same-origin"},
+                        )
 
     warm = cabin_model if cabin and isinstance(cabin_model, qs_idle.WarmQS) else None
     if warm:
@@ -340,7 +360,12 @@ def main(argv=None):
         help="Opt in to an approved OLV1 loopback forward for synthesized cabin audio",
     )
     parser.add_argument("--cabin-coat", type=Path, help="Local verified AVA-22 coat introduction")
+    parser.add_argument(
+        "--cabin-presence", action="store_true", help="Use silent C4 motion with local speech"
+    )
     args = parser.parse_args(argv)
+    if args.cabin_presence and not args.cabin_c4:
+        parser.error("--cabin-presence requires --cabin-c4")
     if args.cabin_coat and not args.cabin:
         parser.error("--cabin-coat requires --cabin")
     if args.qs_keepalive and not args.cabin_qs:
@@ -389,6 +414,7 @@ def main(argv=None):
         cabin_model=warm or cabin_model,
         frame_port=args.cabin_frame_port,
         coat_source=args.cabin_coat,
+        presence=args.cabin_presence,
         c4_source=os.environ.get("OPENLIVE_C4_SOURCE") if args.cabin_c4 else None,
         address=f"{HOST}:{port}",
     )

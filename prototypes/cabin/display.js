@@ -85,21 +85,23 @@ export function winter(c, image, time, local, hold) {
   c.restore()
 }
 
-export function product(c, image, local, label) {
+export function product(c, image, local, label, corner = false) {
   c.fillStyle = '#f5f5f5'
   c.fillRect(0,0,W,H)
-  c.drawImage(image, -151,-147,1140,1140)
+  c.drawImage(image, corner ? -197 : -151,-147,1140,1140)
+  // Leave the right edge free for the live presenter without cropping the label.
+  const box = corner ? [693,158,590,464] : [786,122,746,586]
   c.save()
   c.beginPath()
-  c.roundRect(786,122,746,586,22)
+  c.roundRect(...box,22)
   c.clip()
   const s = label ? 3.95 : 1.02 + .025*local
-  photo(c,image,label ? 1646 : 1287, label ? 1628 : 1829,s,786,122,746,586)
+  photo(c,image,label ? 1646 : 1287, label ? 1628 : 1829,s*box[2]/746,...box)
   c.restore()
   c.strokeStyle = '#492e1c25'
   c.lineWidth = 2
   c.stroke()
-  text(c, label ? '02   /   下摆标签' : '01   /   流苏配色', 787, 758, '500 26px sans-serif', '#71533a')
+  text(c, label ? '02   /   下摆标签' : '01   /   流苏配色', box[0], box[1]+box[3]+50, '500 26px sans-serif', '#71533a')
 }
 
 export function modelFrame(c, view, pose, inspect) {
