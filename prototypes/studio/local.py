@@ -238,6 +238,9 @@ def main(argv=None):
         action="store_true",
         help="Opt in to text-only HTTP streaming on a trusted network",
     )
+    group.add_argument(
+        "--cabin-qs", action="store_true", help="Use QS for cabin host speech text only"
+    )
     group.add_argument("--llm", choices=("offline", "qs", "openai-compatible"))
     group.add_argument(
         "--deepseek", dest="llm", action="store_const", const="qs", help="Alias for --llm qs"
@@ -257,12 +260,14 @@ def main(argv=None):
     if not 1 <= port <= 65535:
         parser.error("Invalid loopback port")
     try:
-        direct = None
-        if args.cabin_direct:
-            if not args.cabin:
-                parser.error("--cabin-direct requires --cabin")
-            direct = cabin_host.DirectStream(os.environ.get("OPENLIVE_CABIN_ADDRESS", ""))
-        model = configured_model(args.llm, args.voice)
+        if (args.cabin_direct or args.cabin_qs) and not args.cabin:
+            parser.error("Cabin providers require --cabin")
+        cabin_model = None
+        if args.cabin_qs:
+            cabin_model = configured_model("qs", args.voice)
+        elif args.cabin_direct:
+            cabin_model = cabin_host.DirectStream(os.environ.get("OPENLIVE_CABIN_ADDRESS", ""))
+        model = None if cabin_model else configured_model(args.llm, args.voice)
     except ValueError as error:
         parser.error(str(error))
     if args.models_dir is not None:
@@ -272,7 +277,11 @@ def main(argv=None):
         engine = speech.kokoro() if args.voice == "kokoro" else speech.qwen(args.voice)
         voice = speech.Speech(args.voice, engine)
     server = create_app(
-        model=model, voice=voice, cabin=args.cabin, cabin_model=direct, address=f"{HOST}:{port}"
+        model=model,
+        voice=voice,
+        cabin=args.cabin,
+        cabin_model=cabin_model,
+        address=f"{HOST}:{port}",
     )
     uvicorn.run(server, host=HOST, port=port, access_log=False, proxy_headers=False)
 

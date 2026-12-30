@@ -252,6 +252,18 @@ unset OPENLIVE_LLM_API_KEY
   模型需要按提示返回包含 `summary`、`calls` 的 JSON 对象。智能筛选需要 JSON 数组。
   当前不解析原生 tool_calls 或流式输出，使用其他协议时需要适配器。
 
+### 雪屋十分钟试播 · 独立 QS 入口
+
+按文首步骤构建本机雪屋，设置好 `OPENLIVE_QS_URL` 和 `MODELS`。在 Studio 目录运行以下命令，在本机终端按提示输入密钥。
+
+```sh
+.venv/bin/python -B local.py --cabin --voice kokoro --models-dir "$MODELS" --cabin-qs --port 8118
+```
+
+打开 <http://127.0.0.1:8118/?host=1>，选择「模型 · DeepSeek-V4.1-Flash」，确认 Kokoro 已就绪，再开播。初始选中离线模式。仅在雪屋自主试播中启用模型，旧雪屋五章、普通场景与资料助理不会复用这份授权。可用 `--llm offline` 替代 `--cabin-qs` 进行本地规则彩排。仅限单用户回环地址，结束后关闭本地服务。
+
+模型模式会持续调用公司网关。发送目标、话题、商品要点、提问、最近三段已完成讲解及续讲标记。照片、VRM 与音频留在本机。勿在弹幕或目标中写入敏感信息。连接失败后查看页面提示，离线继续或手动重连。约十分钟后等待新问题，已经开始的发言会自然结束。实测范围见 [AVA-13](../../docs/tasks/ava-13-cabin-qs.md)。
+
 ### 原有 QS 接入
 
 可选功能，需要能访问指定 QS 服务的受信单用户开发机、Python 3.11+、FastAPI、Pydantic 2 和 Uvicorn。

@@ -2,12 +2,15 @@
 
 import io
 import json
+import os
 import unittest
 from unittest.mock import Mock, patch
 
 import cabin_host
+import llm
 import local
 from fastapi.testclient import TestClient
+from test_brain import QS
 
 BRIEF = {
     "goal": "搭配",
@@ -47,6 +50,42 @@ class CabinTests(unittest.TestCase):
         self.assertEqual(
             other.post("/api/cabin/line", headers=HEADERS, json=BRIEF).status_code, 404
         )
+
+    def test_qs_for_cabin_only(self):
+        answer = "把领口翻过来，露出细红线。"
+        result = {"choices": [{"message": {"content": answer, "reasoning_content": "hidden"}}]}
+        with (
+            patch.dict(os.environ, {"OPENLIVE_QS_URL": QS.url}, clear=True),
+            patch("getpass.getpass", return_value=QS.key) as prompt,
+            patch.object(local, "ROOT"),
+            patch.object(local.speech, "kokoro"),
+            patch.object(local.uvicorn, "run") as run,
+            patch.object(llm, "post", return_value=result) as post,
+        ):
+            local.main(["--cabin", "--voice", "kokoro", "--cabin-qs", "--port", "8111"])
+            prompt.assert_called_once()
+            self.assertEqual(run.call_args.kwargs["host"], "127.0.0.1")
+            with TestClient(run.call_args.args[0], base_url=HEADERS["origin"]) as client:
+                caps = client.get("/api/brain").json()
+                self.assertEqual(caps["cabinModel"], QS.name)
+                self.assertFalse(caps["online"] or caps["research"])
+                for path in ["/api/decide", "/api/research"]:
+                    self.assertEqual(client.post(path, headers=HEADERS, json={}).status_code, 404)
+                post.assert_not_called()
+                response = client.post("/api/cabin/line", headers=HEADERS, json=BRIEF)
+                self.assertEqual(response.json(), {"text": answer})
+                url, headers, payload = post.call_args.args
+                self.assertEqual((url, headers), (QS.url, {"api-key": QS.key}))
+                self.assertEqual(json.loads(payload["messages"][1]["content"]), BRIEF)
+                self.assertNotIn(QS.key, str(payload))
+                self.assertNotIn(QS.url, str(caps))
+
+    def test_cabin_qs_requires_opt_in_before_prompt(self):
+        with patch("getpass.getpass") as prompt, patch("sys.stderr"):
+            for flags in [[], ["--cabin-direct"], ["--llm", "qs"]]:
+                with self.assertRaises(SystemExit):
+                    local.main(["--cabin-qs", *flags])
+            prompt.assert_not_called()
 
     def test_rejects_unknown_fields_and_no_origin(self):
         self.assertEqual(self.client.post("/api/cabin/line", json=BRIEF).status_code, 403)

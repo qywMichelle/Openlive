@@ -33,7 +33,7 @@ function assistant() {
 
 async function refreshBrain() {
   if (location.protocol === 'file:' || brain.disabled) return
-  let online = false, research = false, modelName = ''
+  let online = false, research = false, modelName = '', cabinName = ''
   try {
     const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
     if (res.ok) {
@@ -44,15 +44,17 @@ async function refreshBrain() {
       }
       online = info.online === true && info.agent === true
       if (typeof info.model === 'string') modelName = info.model
-      if (typeof info.cabinModel === 'string') cabinModel = info.cabinModel
+      if (typeof info.cabinModel === 'string') cabinName = info.cabinModel
       research = online && info.research === true
     }
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
+  const changed = sim.host && cabinName !== cabinModel
+  cabinModel = cabinName
   researchAvailable = research
   normalModel = online ? modelName || 'Agent' : ''
   modelOption(sim.scene)
-  if (onlineOption.disabled && brain.value === 'ai') brain.value = 'agent'
+  if ((onlineOption.disabled || changed) && brain.value === 'ai') brain.value = 'agent'
   render()
 }
 

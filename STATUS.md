@@ -1,8 +1,8 @@
-# OpenLive v0.9 · 雪屋自主试播待真实模型联调
+# OpenLive v0.9 · 雪屋真实模型十分钟试播完成
 
-2026-12-29。本地工作区 .worktrees/ava-12，分支 feat/ava-12-cabin-host，从 b62bebd 建立。见 [AVA-12 运行和复验](docs/tasks/ava-12-cabin-host.md)。
+2026-12-30。本地工作区 .worktrees/ava-13，分支 test/ava-13-cabin-qs，基于 2e6a341。独立 [QS 接入及验收](docs/tasks/ava-13-cabin-qs.md) 复用 [AVA-12 试播逻辑](docs/tasks/ava-12-cabin-host.md)。现可通过 QS HTTPS 网关访问模型，旧明文入口未复验。Mac 实播完成，自动化回归 292 项通过。仅本地变更，未合 main、推送或部署。
 
-本地 290 项通过。Mac Chrome 已验证真实 Kokoro 和替身答问，十分钟为加速时钟。真实文本服务 TCP 超时，待确认公司网络入口。私有启动器留在仓库外，未合 main、推送本地功能或部署。
+下一步优先缩短问答排队。六条预设弹幕全部答完，平均 17.02 秒等到回复首字，其中排队 12.72 秒。模型文本已通，图像与语音仍在本机，未验证实时数字人。云端单句视频任务另见 ops/cloud-tasks 分支。密钥与私人素材不得入库。
 
 ## 早期集成基线
 
