@@ -334,3 +334,55 @@ test('single-flight cabin preparation skips late pictures and never sends replie
   assert.equal(wanted.length,count+1)
   live.stop()
 })
+
+test('a named introduction and the cached answer share one clock and one completion',async t=>{
+  const { VoiceOutput } = await import('./voice.mjs')
+  const tick = ()=>new Promise(resolve=>setImmediate(resolve))
+  const prior = global.AudioContext
+  global.AudioContext = class {
+    currentTime = 0
+    state = 'running'
+    async resume(){}
+    async close(){}
+    createAnalyser(){return {connect(){}}}
+    createBuffer(){return {duration:1,getChannelData:()=>new Float32Array(2)}}
+    createBufferSource(){return {start(){},stop(){},connect(){},disconnect(){}}}
+  }
+  t.after(()=>{global.AudioContext=prior})
+  const output = new VoiceOutput(null,true)
+  t.after(()=>output.dispose())
+  const clip = end=>JSON.stringify({start:0,end,rate:24000,pcm:'AQACAA=='})+'\n{"done":true}\n'
+  const wanted = []
+  t.mock.method(global,'fetch',async(_,opts)=>{
+    wanted.push(JSON.parse(opts.body).text)
+    return new Response(clip(2))
+  })
+  const lead = '你好'
+  const answer = '看标签'
+  output.replyClip = text=>text===answer ? clip(3) : null
+  const track = output.play(lead+answer,{isReply:true,lead})
+  await tick()
+  assert.deepEqual(wanted,[lead])
+  assert.deepEqual(track.parts.map(p=>[p.from,p.end]),[[0,2],[2,5]])
+  const [intro,body] = track.parts
+  assert.equal(body.start,intro.until)
+  output.context.currentTime = intro.until
+  intro.source.onended()
+  assert.equal(track.progress().played,2)
+  assert.equal(track.progress().visible,3)
+  assert(!track.progress().done)
+  output.context.currentTime = body.until
+  body.source.onended()
+  assert(track.progress().done)
+  track.stop()
+  output.replyClip = text=>clip(text.length)
+  const cached = output.play(lead+answer,{isReply:true,lead})
+  await tick()
+  assert.equal(wanted.length,1)
+  assert(cached.complete && !cached.failed)
+  cached.stop()
+  output.replyClip = ()=>clip(5)
+  const bad = output.play(lead+answer,{isReply:true,lead})
+  await tick()
+  assert(bad.failed && !bad.parts.length)
+})

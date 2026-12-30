@@ -72,8 +72,9 @@ export function alignMotion(source, target, previous, preferred = 0) {
   return path
 }
 
-export function composition(turn, lock, shot, pending, previous) {
-  if (lock === 'auto' && !turn) return pending ? 'corner' : previous || 'main'
+export function composition(turn, lock, shot, introducing, previous) {
+  if (lock === 'auto' && !turn) return previous || 'main'
+  if (lock === 'auto' && introducing) return 'main'
   if (lock !== 'auto' || ['model','source','label'].includes(shot)) return 'corner'
   if (turn?.isReply || turn?.step === '流苏与下摆') return 'corner'
   return 'main'

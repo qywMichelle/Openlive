@@ -119,6 +119,34 @@ export function requestedShot(question) {
   return null
 }
 
+// Name comes from Studio's viewer selector. Only speak curated paraphrases,
+// never an arbitrary chat message, contact detail or instruction.
+export function replyLead(name, question, group = false) {
+  const who = group ? '好几位宝宝' : name ? name + '宝宝' : '有宝宝'
+  const view = requestedShot(question)
+  if (view === 'label') return who + '问，标签在哪儿呀？'
+  if (view === 'hold') return who + '想看展开的样子。'
+  if (view === 'model') return who + '想看侧面，咱们转一圈。'
+  if (view === 'source') return who + (/颜色/.test(question) ? '问，流苏是什么颜色？' : '想看流苏。')
+  const neutral = group ? '好几位宝宝都问到了，咱们一起看。'
+    : name ? name + '宝宝，看到你的问题啦。' : '再看一个问题。'
+  if (question.length > 32 || /不问|不想|不要|别|不用|不是|先不|不看|无需|[，,。；;？?].+[^？?！!]/.test(question)) return neutral
+  if (/价格|价钱|多少钱|售价/.test(question)) return who + '问价格。'
+  if (/材质|面料|成分|羊绒|羊毛/.test(question)) return who + '问，这条是什么材质？'
+  if (/尺寸|多长|多宽/.test(question)) return who + '在问围巾的尺寸。'
+  if (/水洗|洗涤|怎么洗/.test(question)) return who + '问，围巾怎么洗？'
+  if (!sensitive.test(question)) {
+    if (/红线|红色细线/.test(question)) return who + '问到那条红线了。'
+    if (/怎么围|怎么戴|围法/.test(question)) return who + '问，这条怎么围好看？'
+    const coat = question.match(/(?:黑色?|深灰色?|米白色?|驼色?|白色?)?(?:大衣|毛衣|外套|针织衫)/)?.[0]
+    if (coat && /搭|配|穿|适合/.test(question)) return who + '问，' + coat + '怎么搭？'
+    if (/格子|格纹|条纹/.test(question)) return who + '问到格纹了。'
+    if (/颜色|配色/.test(question)) return who + '在问配色。'
+    if (/怎么搭|搭配/.test(question)) return who + '问，平时怎么搭？'
+  }
+  return neutral
+}
+
 function pick(text) {
   let best, first = Infinity
   for (const row of sections) {
@@ -156,6 +184,10 @@ class Host {
     this.resume = false
   }
 
+  replyLead(name,question,group) {
+    return replyLead(name,question,group)
+  }
+
   prioritize(text,position) {
     const n = this.order.indexOf(pick(text))
     if (n > position) this.order.splice(position,0,...this.order.splice(n,1))
@@ -187,7 +219,8 @@ class Host {
   }
 
   heard(turn,spoken) {
-    this.points.heard(spoken,this.recent.length)
+    // Repeating the question does not count as explaining its selling point.
+    this.points.heard(spoken.slice(turn.lead?.length || 0),this.recent.length)
     if (turn.step && spoken.length >= 3) {
       this.opened = true
       this.resume = true
@@ -289,7 +322,13 @@ class Host {
   }
 }
 
+export function readingQuestion(turn, spoken) {
+  return !!turn?.lead && spoken.length <= turn.lead.length
+}
+
 export function hostShot(current, spoken, withDetails = false) {
+  if (readingQuestion(current,spoken)) return 'wear'
+  if (current?.lead) spoken = spoken.slice(current.lead.length)
   if (!current) return 'wear'
   const requested = current.isReply && requestedShot(current.question)
   if (requested) return requested

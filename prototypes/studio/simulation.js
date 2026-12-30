@@ -248,4 +248,4 @@ class Simulation {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { Simulation, scenes, keyboardShow }
+if (typeof module !== 'undefined') module.exports = { Simulation, scenes, keyboardShow, viewers }

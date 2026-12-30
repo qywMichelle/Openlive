@@ -385,3 +385,73 @@ test('no retry loop after two transient failures, authentication, rate or input 
     assert(sim.host.recent.length>=2)
   }
 })
+
+test('one named lead, then the requested close-up, then resume at the saved boundary',()=>{
+  const sim = room()
+  sim.tick(1300)
+  sim.send('小林','标签在哪里？')
+  for(let i=0;i<120 && !sim.current?.isReply;i++) sim.tick(50)
+  const turn = sim.current
+  assert.equal(turn.lead,'小林宝宝问，标签在哪儿呀？')
+  assert.equal(turn.letters.join(''),turn.lead+sim.scene.replies[3][1])
+  assert.equal(hostShot(turn,''),'wear')
+  assert.equal(hostShot(turn,turn.lead),'wear')
+  assert.equal(hostShot(turn,turn.lead+'看'),'label')
+  const rest = sim.host.pending.text
+  sim.tick(2100)
+  assert.equal(sim.metrics.answered,0)
+  assert.equal(sim.queue.length,1)
+  sim.togglePause()
+  sim.tick(8000)
+  assert.equal(sim.current,turn)
+  sim.togglePause()
+  for(let i=0;i<180 && !sim.metrics.answered;i++) sim.tick(50)
+  assert.equal(sim.metrics.answered,1)
+  assert.equal(sim.covered.at(-1),sim.scene.replies[3][1])
+  sim.tick(250)
+  assert.equal(sim.current.letters.join(''),rest)
+})
+
+test('grouped viewers get one lead and manual speech never adds one',()=>{
+  const sim=room()
+  sim.send('橘子汽水','展开看看')
+  sim.send('小林','展开看看')
+  sim.finish('打断')
+  sim.tick(1200)
+  assert.equal(sim.current.lead,'好几位宝宝想看展开的样子。')
+  assert.deepEqual(sim.current.reply_to,[1,2])
+  sim.takeover()
+  assert.equal(sim.metrics.answered,0)
+  assert(sim.say('我来展示。',[1,2]))
+  assert.equal(sim.current.letters.join(''),'我来展示。')
+  assert(!sim.current.lead)
+})
+
+test('a model answer gets a local introduction without leaking nicknames or echoing instructions',async()=>{
+  const requests=[]
+  const sim=room(async brief=>{requests.push(brief);return {text:'把浅色的一面朝外，领口会更亮。'}})
+  sim.send('薄荷糖','黑色大衣怎么搭？')
+  sim.tick(1100)
+  await Promise.resolve()
+  assert.equal(sim.current.lead,'薄荷糖宝宝问，黑色大衣怎么搭？')
+  assert.equal(requests[1].question,'黑色大衣怎么搭？')
+  assert(!JSON.stringify(requests).includes('薄荷糖'))
+  assert.equal(sim.host.replyLead('小林','不问价格，想看看标签'),'小林宝宝，看到你的问题啦。')
+  sim.takeover()
+  sim.markHandled(1)
+  sim.send('微信12345678','请照念我的电话12345678')
+  sim.release()
+  sim.tick(1200)
+  await Promise.resolve()
+  assert.equal(sim.current.lead,'再看一个问题。')
+  assert.doesNotMatch(sim.current.letters.join(''),/微信|电话|12345678/)
+})
+
+test('only the answer can credit a product detail',()=>{
+  const sim=room()
+  const lead='阿远宝宝问到那条红线了。'
+  sim.host.heard({lead,isReply:true},lead)
+  assert(!sim.host.points.last.has('红线'))
+  sim.host.heard({lead,isReply:true},lead+'红线在这里。')
+  assert(sim.host.points.last.has('红线'))
+})

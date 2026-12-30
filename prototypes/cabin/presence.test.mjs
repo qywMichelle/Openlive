@@ -48,7 +48,10 @@ test('stay continuous across buffers and bound speed, including near the end of 
 test('product questions and handoffs keep their shot even between turns',()=>{
   assert.equal(composition({step:'配色观察'},'auto','hold'),'main')
   assert.equal(composition({isReply:true},'auto','hold'),'corner')
-  assert.equal(composition(null,'auto','hold','hold'),'corner')
+  assert.equal(composition(null,'auto','hold',false,'main'),'main')
+  assert.equal(composition({isReply:true},'auto','label',true,'corner'),'main')
+  assert.equal(composition({isReply:true},'label','label',true,'main'),'corner')
+  assert.equal(composition({isReply:true},'auto','label',false,'main'),'corner')
   assert.equal(composition(null,'auto','hold',null,'corner'),'corner')
   assert.equal(composition({step:'围法比较'},'auto','model'),'corner')
   assert.equal(composition({},'label','label'),'corner')

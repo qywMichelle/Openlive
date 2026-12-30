@@ -1,6 +1,11 @@
-# OpenLive v0.9 · 雪屋主播常驻
+# OpenLive v0.9 · 雪屋弹幕接话
 
-2026-12-30。Mac 当前试播位于 .worktrees/ava-26 的 feat/ava-26-cabin-presence，基于 3e20b16。功能与测试仅在本地，未推送或合并 main。旧窗口仍使用各自的代码。
+2026-12-30。Mac 当前试播位于 .worktrees/ava-27 的 feat/ava-27-cabin-chat，基于 077c3dc。仅本地，未推送或合并 main，旧版窗口保留。
+
+## AVA-27 雪屋弹幕接话
+
+- [8129 接话版](http://127.0.0.1:8129/?host=1&opening=coat&qs=1)复用 8122 的文字服务。先点名简述问题，再切商品回答，答完接回原话题。详情见 [AVA-27 使用与验收](docs/tasks/ava-27-cabin-chat.md)。
+- 私有构建、387 项测试、Chrome 标签问答与连续两问通过。使用本地 Kokoro 和文字替身，未调用真实模型或 GPU。后续长场试听重点核对自由问题的等待时间、接话用词重复和续讲流畅度。
 
 ## AVA-26 雪屋主播常驻
 

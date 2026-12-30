@@ -4,6 +4,8 @@ import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {c4Hash, c4Text} from './c4.mjs'
 import {answers, fallback} from './scene.mjs'
+import {replyLead} from './host.mjs'
+import {viewers} from '../studio/simulation.js'
 import {fileURLToPath} from 'node:url'
 import {dirname, join} from 'node:path'
 const here = dirname(fileURLToPath(import.meta.url))
@@ -41,11 +43,13 @@ if (process.env.OPENLIVE_C4) {
   assets.c4 = movie.toString('base64')
   lines.push(c4Text)
 }
+// Older caches still work. Missing introductions are synthesized on demand.
+const leads = viewers.flatMap(name=>['展开','转一圈','标签','流苏'].map(q=>replyLead(name,q)))
 const audio = join(dist,'studio-clips.json')
 if (process.env.OPENLIVE_MODELS) {
   execFileSync(process.env.OPENLIVE_PYTHON || join(studio,'.venv/bin/python'),
     ['-B',join(here,'preview_audio.py'),process.env.OPENLIVE_MODELS,audio],
-    {input:JSON.stringify(lines),stdio:['pipe','inherit','inherit']})
+    {input:JSON.stringify([...lines,...leads]),stdio:['pipe','inherit','inherit']})
 }
 const cached = JSON.parse(readFileSync(audio,'utf8'))
 if (!lines.every(line => cached[line]?.trim().endsWith('{"done":true}'))) {
@@ -53,7 +57,7 @@ if (!lines.every(line => cached[line]?.trim().endsWith('{"done":true}'))) {
 }
 // The HTTP host needs just the fixed viewing replies, not a full offline show.
 const views = ['展开','转一圈','标签','流苏'].map(view => answers.find(([pattern])=>pattern.test(view))[1])
-const cabinHome = pack({...homeAssets,replyClips:views.map(text=>[text,cached[text]])})
+const cabinHome = pack({...homeAssets,replyClips:[...views,...leads.filter(text=>cached[text])].map(text=>[text,cached[text]])})
 assets.clips = Object.fromEntries(lines.map(line => [line,cached[line]]))
 if (avatar) assets.avatar = bytes(avatar)
 const html = pack(assets)

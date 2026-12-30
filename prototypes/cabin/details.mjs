@@ -53,7 +53,8 @@ export function installDetails(stage, controls, repaint) {
   }
   return (selected, video, photos, narration, automatic = true) => {
     toggle.hidden = !selected
-    const dynamic = live.update(narration?.current,narration?.subtitle,narration?.time,reduced.matches)
+    const turn = narration?.current
+    const dynamic = live.update(turn,narration?.subtitle.slice(turn?.lead?.length || 0),narration?.time,reduced.matches)
     const cue = selected && automatic && enabled && (video
       ? !video.ended && !video.error && video.readyState >= 2 && detailAt(video.currentTime*1000,reduced.matches)
       : dynamic)
@@ -115,7 +116,7 @@ export class LiveDetails {
     const hit = this.hit
     if (!hit) return null
     // Skip a last-word flash. Use only the length of the remaining text, not its content.
-    const tail = turn.letters ? turn.letters.length - [...spoken].length : Infinity
+    const tail = turn.letters ? turn.letters.length - [...(turn.lead || '')].length - [...spoken].length : Infinity
     const settled = !this.active || now-this.start >= 1800
     if (hit.end !== this.seen && (settled || hit.key === this.active)) {
       this.seen = hit.end

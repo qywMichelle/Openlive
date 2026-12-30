@@ -2,7 +2,7 @@ import { scarfView, modelFrame, product, winter, clamp } from './display.js'
 import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
 import { mountAvatar } from '../studio/avatar.js'
-import { cabinHost, hostShot, requestedShot } from './host.mjs'
+import { cabinHost, hostShot, readingQuestion, requestedShot } from './host.mjs'
 import { composition, installPresence } from './presence.mjs'
 import { cabinFrames } from './frames.mjs'
 import { installDetails } from './details.mjs'
@@ -202,7 +202,7 @@ function select(value) {
 }
 // The main Studio loop updates controls at 80 ms intervals. Only redraw the
 // presenter between ticks, and stop polling when the track or shot changes.
-let animation, paintedFace
+let animation, paintedFace, answering
 function followFrames() {
   animation = null
   const track = active?.current?.track
@@ -228,9 +228,11 @@ function paint() {
   const automatic = lock === 'auto' && speaking
   const narrating = active.scene === hostMode && speaking && !recorded
   const turn = active.current
-  const requested = narrating && turn?.isReply && requestedShot(turn.question)
+  const introducing = narrating && readingQuestion(turn,active.subtitle)
+  const answer = narrating && turn?.isReply && !introducing ? turn : null
+  const requested = answer && requestedShot(answer.question)
   // These full shots already contain a close-up or a moving 3D view.
-  const full = requested && requested !== 'hold' || (narrating && presence.available &&
+  const full = introducing || requested && requested !== 'hold' || (narrating && presence.available &&
     (turn?.step === '流苏与下摆' || turn?.step === '围法比较'))
   const withDetails = details?.(active.scene === single || active.scene === hostMode,
     automatic && video === movie ? video : null, photos, (narrating && !full) || (video && video === coat) ? active : null, automatic)
@@ -244,10 +246,13 @@ function paint() {
   // Hold the previous shot through short handoffs, without guessing which
   // question the planner will select from a burst.
   const between = narrating && !turn && !active.standby
-  const pending = between && active.queue.length === 1 && requestedShot(active.queue[0].text)
+  const hold = between || (introducing && !presence.available)
   const next = active.scene === hostMode && lock === 'auto'
-    ? pending || (between && shot) || hostShot(turn,active.subtitle,withDetails && narrating)
+    ? (hold && shot) || hostShot(turn,active.subtitle,withDetails && narrating)
     : camera(active.scene, turn, active.subtitle, lock)
+  // Start a fresh turntable even when the preceding shot was also 3D.
+  if (answer && answer !== answering) start = t
+  answering = answer
   if (shot !== next || recorded !== (canvas.dataset.recorded === '1')) {
     canvas.dataset.recorded = recorded ? '1' : '0'
     shot = next
@@ -256,7 +261,7 @@ function paint() {
   }
   const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
   const sound = recorded ? ' · 视频原声' : !active.current ? '' : track ? ' · 合成旁白' : ' · 仅字幕'
-  const layout = composition(turn,lock,shot,pending,presence?.layout)
+  const layout = composition(turn,lock,shot,introducing,presence?.layout)
   const cornerFrame = face && layout === 'corner' && presence?.available
   const present = presence?.show(active.scene === hostMode ? active : null,
     narrating && (!face || cornerFrame) && !hosted && !active.voiceFailed && active.voice && !active.standby && layout,
@@ -285,11 +290,10 @@ function paint() {
   const elapsed = t - start
   const remaining = active.speechRemaining / 1000
   let angle = yaw
-  if (lock === 'auto' && !between) {
+  if (lock === 'auto' && !hold) {
     // A streamed TTS duration grows as new audio arrives. Never rotate backwards.
     if (requested === 'model') {
-      const seconds = track && !turn.visible ? 0 : Math.max(0,t-turn.start/1000)
-      angle = 2 * Math.PI * Math.min(1,seconds/4)
+      angle = 2 * Math.PI * Math.min(1,elapsed/4)
     } else angle = 2 * Math.PI * elapsed / Math.max(.2, elapsed+remaining)
   }
   if (shot === 'wear' || shot === 'hold') {

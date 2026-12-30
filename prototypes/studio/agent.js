@@ -1,6 +1,7 @@
 // Browser and node:test share the same clock and execution rules.
 const BaseSimulation = typeof module === 'undefined' ? Simulation : require('./simulation.js').Simulation
 
+const studioNames = typeof module === 'undefined' ? viewers : require('./simulation.js').viewers
 const Shelf = typeof module === 'undefined' ? StudioLibrary : require('./library.js')
 const AssistantDesk = typeof module === 'undefined' ? ToolAgent : require('./desk.js').ToolAgent
 
@@ -408,7 +409,7 @@ class AgentSimulation extends BaseSimulation {
         if (signal.aborted || this.host.ended(this.time/1000)) return {response:null}
         slot.receivedAt = this.wallNow?.()
         if (validText(response?.text,180)) {
-          const previous = [...this.covered,line.letters.join(''),...next.recent]
+          const previous = [...this.covered,line.letters.join('').slice(line.lead?.length || 0),...next.recent]
           const selected = next.chooseLine(response.text,speech.text,repetition(response.text,previous))
           slot.voice.prepare(selected.trim())
         }
@@ -861,6 +862,12 @@ class AgentSimulation extends BaseSimulation {
     }
     this.searches.clear()
     this.current.serial = this.serial
+    if (!this.manual && authors.length && this.host?.replyLead) {
+      const name = authors.length === 1 && studioNames.includes(authors[0]) ? authors[0] : ''
+      const lead = this.host.replyLead(name, this.current.question, authors.length > 1)
+      this.current.lead = lead
+      text = lead + text.trim()
+    }
     this.begin(this.current, text)
   }
 
@@ -917,7 +924,7 @@ class AgentSimulation extends BaseSimulation {
         this.recordReply(turn.replies, this.manual ? '人工已答' : '主播已答', turn)
         if (this.manual) this.transferred = this.transferred.filter(m => !turn.reply_to.includes(m.id))
         if (!this.manual) {
-          this.covered.push(entry.spoken)
+          this.covered.push(entry.spoken.slice(turn.lead?.length || 0))
           if (this.covered.length > 12) this.covered.shift()
           this.lastSpokenSerial = turn.serial
           this.clearGuard()
@@ -944,7 +951,7 @@ class AgentSimulation extends BaseSimulation {
     }
     if (!completed || this.serial > this.observed || this.wakeAt === null) {
       const resumeOpening = completed && turn?.isReply && this.host?.intro && !this.host.introDone
-      const delay = this.host && this.queue.length ? 120 : this.ahead || resumeOpening ? 150 : 650
+      const delay = this.host && this.queue.length ? 120 : this.ahead || resumeOpening || (completed && turn?.lead) ? 150 : 650
       this.schedule(delay, completed ? '发言完成' : reason, true)
     }
   }

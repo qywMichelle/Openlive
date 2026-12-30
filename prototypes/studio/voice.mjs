@@ -42,8 +42,7 @@ export class VoiceOutput {
       track.activate()
     } else {
       this.discard()
-      const reply = turn?.isReply ? this.replyClip?.(text,turn) : null
-      track = new SpeechTrack(this, text, false, reply)
+      track = new SpeechTrack(this, text, false, turn?.isReply ? turn : null)
     }
     this.active = track
     this.watchContext()
@@ -86,10 +85,24 @@ class SpeechTrack {
     this.sources = new Set()
     this.parts = []
     this.length = [...text].length
-    this.read(text,reply).catch(() => this.fail())
+    this.speak(text,reply).catch(() => this.fail())
   }
 
-  async read(text,reply) {
+  async speak(text,turn) {
+    // Keep a single playhead and receipt. Each stream has its own character
+    // offsets and size limit. A cached answer can follow a synthesized lead.
+    const lead = turn?.lead || ''
+    if (lead) {
+      await this.read(lead,this.output.replyClip?.(lead,turn),0)
+      if (this.controller.signal.aborted) return
+    }
+    const answer = text.slice(lead.length)
+    await this.read(answer,turn && this.output.replyClip?.(answer,turn),[...lead].length)
+    if (!this.controller.signal.aborted) this.complete = true
+  }
+
+  async read(text,reply,base) {
+    const limit = base + [...text].length
     const signal = this.controller.signal
     const res = reply || this.output.clips ? new Response(reply || this.output.clips[text]) : await fetch('./api/speech', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio',
@@ -109,11 +122,11 @@ class SpeechTrack {
       for (const line of lines) {
         if (signal.aborted) return
         const item = JSON.parse(line)
-        if (item.done && this.parts.length && this.parts.at(-1).end === this.length) {
-          this.complete = true
-          return
+        if (item.done && this.parts.at(-1)?.end === limit) return
+        if (!Number.isInteger(item.start) || !Number.isInteger(item.end) || base+item.end > limit) {
+          throw Error('Invalid stream offsets')
         }
-        this.schedule(item)
+        this.schedule({...item,start:base+item.start,end:base+item.end})
       }
     }
     if (!signal.aborted) throw Error('Truncated speech')
