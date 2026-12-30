@@ -105,6 +105,20 @@ const extras = [
 ]
 
 const sensitive = /价格|卖价|价钱|售价|到手价|多少钱|几元|多钱|下单|购买|库存|折扣|优惠|链接|发货|包邮|真假|真伪|正品|保真|品牌|牌子|商标|材质|面料|羊毛|羊绒|纯棉|真丝|涤纶|成分|长宽|多长|多宽|尺寸|洗涤|水洗|怎么洗|保暖|起球|售后|退货/
+// Only a complete, unambiguous viewing request can use a local answer.
+// Additional questions, negation and product claims stay with the regular planner.
+export function requestedShot(question) {
+  if (!question) return null
+  const text = question.replace(/[\s？?！!。]/gu,'')
+    .replace(/^(?:请|麻烦)?(?:可以|能不能|能|帮我|给我)?/u,'').replace(/(?:吗|么|吧)$/u,'')
+  if (/^(?:展开|摊开)(?:看看|看一下|一下)?$/.test(text)) return 'hold'
+  if (/^转(?:一|个)圈(?:看看|看一下)?$/.test(text)) return 'model'
+  if (/^(?:看一下|看看|看)?(?:标签|吊牌)(?:在哪儿?|在哪里|呢)?$/.test(text)) return 'label'
+  if (text === '流苏是什么颜色') return 'source'
+  if (/^(?:看一下|看看|看)?(?:流苏|下摆)(?:在哪儿?|在哪里|呢)?$/.test(text)) return 'source'
+  return null
+}
+
 function pick(text) {
   let best, first = Infinity
   for (const row of sections) {
@@ -232,7 +246,9 @@ class Host {
     const action = (summary,...calls) => ({summary,calls})
     const question = input.messages[0]
     const query = question?.text || ''
-    const reply = this.scene.replies.find(([pattern])=>pattern.test(query))?.[1]
+    const view = requestedShot(query)
+    const lookup = view ? query.replace(/\s/gu,'') : query
+    const reply = this.scene.replies.find(([pattern])=>pattern.test(lookup))?.[1]
     const section = this.order[this.index]
     // Fast speech leaves room for viewers. A message wakes the host immediately.
     const gap = this.index*100 + this.count*12.5 - input.time
@@ -264,7 +280,7 @@ class Host {
     }
     calls.push({name:'speak',text,step,reply_to:question?.ids || []})
     const result = action(question ? '优先回答围巾提问' : '继续'+step,...calls)
-    if (input.time < 600 && !sensitive.test(query)) {
+    if (input.time < 600 && !sensitive.test(query) && !(reply && view)) {
       result.brief = {goal:input.goal, focus:step || '回答观众', question:query,
         detail:question ? reply || angle?.[3][0] || '' : this.points.brief(fact,this.recent.length),
         previous:this.recent.slice(-3), resume:this.resume}
@@ -275,6 +291,8 @@ class Host {
 
 export function hostShot(current, spoken, withDetails = false) {
   if (!current) return 'wear'
+  const requested = current.isReply && requestedShot(current.question)
+  if (requested) return requested
   // Keep the context shot steady while the inset shows the actual product.
   if (withDetails) {
     if (current.step === '围法比较') return 'model'

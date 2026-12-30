@@ -42,7 +42,8 @@ export class VoiceOutput {
       track.activate()
     } else {
       this.discard()
-      track = new SpeechTrack(this, text)
+      const reply = turn?.isReply ? this.replyClip?.(text,turn) : null
+      track = new SpeechTrack(this, text, false, reply)
     }
     this.active = track
     this.watchContext()
@@ -75,7 +76,7 @@ export class VoiceOutput {
 }
 
 class SpeechTrack {
-  constructor(output, text, silent = false) {
+  constructor(output, text, silent = false, reply = null) {
     this.silent = silent
     this.output = output
     // Only a silent preview of an upcoming host beat may request a visual.
@@ -85,12 +86,12 @@ class SpeechTrack {
     this.sources = new Set()
     this.parts = []
     this.length = [...text].length
-    this.read(text).catch(() => this.fail())
+    this.read(text,reply).catch(() => this.fail())
   }
 
-  async read(text) {
+  async read(text,reply) {
     const signal = this.controller.signal
-    const res = this.output.clips ? new Response(this.output.clips[text]) : await fetch('./api/speech', {
+    const res = reply || this.output.clips ? new Response(reply || this.output.clips[text]) : await fetch('./api/speech', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio',
         ...(this.frames ? {'X-OpenLive-Frames':'prepare'} : {}),
         ...(this.output.short ? {'X-OpenLive-Cadence':'cabin'} : {}) },

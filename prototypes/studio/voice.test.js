@@ -320,4 +320,17 @@ test('single-flight cabin preparation skips late pictures and never sends replie
   assert.deepEqual(closed,['1','1','1'])
   assert.deepEqual(opened,['1','1','1'])
   reply.stop()
+
+  // The same words in a local viewing reply need neither TTS nor a frame ticket.
+  const count=wanted.length
+  output.replyClip=()=>JSON.stringify({start:0,end:3,rate:24000,pcm:'AQACAA=='})+'\n{"done":true}\n'
+  const cached=output.play('甲乙丙',{isReply:true})
+  await tick()
+  assert(cached.complete && !cached.frames && !cached.failed)
+  assert.equal(wanted.length,count)
+  cached.stop()
+  const live=output.play('甲乙丙')
+  await tick()
+  assert.equal(wanted.length,count+1)
+  live.stop()
 })

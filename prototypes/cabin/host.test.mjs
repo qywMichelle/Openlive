@@ -306,3 +306,43 @@ test('offline commentary keeps enough breathing room without long gaps',()=>{
   assert(longest<=5000)
   assert.equal(sim.host.recent.length,48)
 })
+
+test('simple requests use the matching shot from the first sound and skip model latency',()=>{
+  const scene=cabinHost(snowScene([]))
+  const host=scene.makeHost('展示围巾')
+  const ask=text=>host.propose({time:5,goal:'围巾',plan:[],messages:[{text,ids:[1]}]})
+  for (const [question,shot] of [['可以展开看看吗？','hold'],['能转一圈吗？','model'],
+    ['标签在哪里？','label'],['看看流苏','source'],['请转一圈看看！','model'],
+    ['转 一圈','model'],['标 签','label'],['展 开','hold'],['流苏是什么颜色？','source']]) {
+    const draft=ask(question)
+    const turn={isReply:true,question}
+    assert.equal(hostShot(turn,'',true),shot)
+    assert.equal(hostShot(turn,'再看流苏上方',false),shot)
+    assert(!draft.brief)
+    assert.deepEqual(draft.calls.at(-1).reply_to,[1])
+    assert(scene.replies.some(([,text])=>text===draft.calls.at(-1).text))
+  }
+  assert(ask('展开看看，搭什么毛衣？').brief)
+  assert(ask('不想转一圈，怎么搭大衣？').brief)
+  assert.match(ask('看看标签，多少钱？').calls.at(-1).text,/售价/)
+  assert.equal(hostShot({question:'能转一圈吗？',step:'配色观察'},'',true),'hold')
+})
+
+test('a local viewing reply returns promptly to the interrupted opening',()=>{
+  const calls=[]
+  const sim=new AgentSimulation(cabinHost(snowScene([])),false,'',brief=>calls.push(brief))
+  sim.host.intro='先看围巾，接着看细节。'
+  sim.start()
+  sim.tick(200)
+  sim.send('小林','标签在哪里？')
+  sim.tick(1100)
+  assert(sim.current.isReply)
+  assert.equal(sim.current.question,'标签在哪里？')
+  assert.deepEqual(calls,[])
+  for(let i=0;i<160 && sim.current?.isReply;i++)sim.tick(50)
+  assert.equal(sim.metrics.answered,1)
+  sim.tick(200)
+  assert.equal(sim.current?.step,'雪屋开场')
+  assert.equal(sim.current.letters.join(''),'接着看细节。')
+  assert.deepEqual(calls,[])
+})

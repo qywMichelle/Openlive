@@ -932,7 +932,9 @@ class AgentSimulation extends BaseSimulation {
       return
     }
     if (!completed || this.serial > this.observed || this.wakeAt === null) {
-      this.schedule(this.host && this.queue.length ? 120 : this.ahead ? 150 : 650, completed ? '发言完成' : reason, true)
+      const resumeOpening = completed && turn?.isReply && this.host?.intro && !this.host.introDone
+      const delay = this.host && this.queue.length ? 120 : this.ahead || resumeOpening ? 150 : 650
+      this.schedule(delay, completed ? '发言完成' : reason, true)
     }
   }
 

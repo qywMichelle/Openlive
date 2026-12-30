@@ -19,6 +19,7 @@ const bundle = execFileSync(join(modules,'.bin/esbuild'),['studio.mjs','--bundle
   cwd:here,env:{...process.env,NODE_PATH:modules},encoding:'utf8',maxBuffer:4000000
 })
 const assets = {wear:bytes(wear),hold:bytes(hold),source:bytes(source),glb:bytes(join(dist,'scarf.glb'))}
+const homeAssets = {...assets}
 const template = text('index.html')
 for (const marker of ['<script src="app.js"></script>', '<link rel="stylesheet" href="studio.css">', 'src="room.svg"']) {
   if (template.split(marker).length !== 2) throw Error('Unexpected Studio template: ' + marker)
@@ -28,7 +29,7 @@ function pack(data) {
   return home.replace('<script src="app.js">',()=>script('globalThis.snowAssets='+JSON.stringify(data)) + script(bundle) + '<script src="app.js">')
 }
 mkdirSync(join(studio,'dist'),{recursive:true})
-const cabinHome = pack(assets)
+
 const show = JSON.parse(readFileSync(join(here,'show.json'),'utf8'))
 const lines = [...show.map(row=>row[2].join('')), ...answers.map(a=>a[1]), fallback]
 // Private, standalone preview only. Never add the take to the HTTP home.
@@ -50,6 +51,9 @@ const cached = JSON.parse(readFileSync(audio,'utf8'))
 if (!lines.every(line => cached[line]?.trim().endsWith('{"done":true}'))) {
   throw Error('Rebuild speech with OPENLIVE_MODELS')
 }
+// The HTTP host needs just the fixed viewing replies, not a full offline show.
+const views = ['展开','转一圈','标签','流苏'].map(view => answers.find(([pattern])=>pattern.test(view))[1])
+const cabinHome = pack({...homeAssets,replyClips:views.map(text=>[text,cached[text]])})
 assets.clips = Object.fromEntries(lines.map(line => [line,cached[line]]))
 if (avatar) assets.avatar = bytes(avatar)
 const html = pack(assets)

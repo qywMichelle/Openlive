@@ -87,7 +87,7 @@ function modelOption(selected) {
   onlineOption.textContent = name ? '模型 · ' + name : '模型 · 未连接'
 }
 
-let mediaRequested = false, VoiceOutput, output, unmount
+let mediaRequested = false, VoiceOutput, output, unmount, voiceName
 const audioOn = byId('audioOn')
 const rate = byId('rate')
 const avatarFile = byId('avatarFile')
@@ -120,6 +120,7 @@ async function setupProduct() {
 async function setupMedia(info) {
   if (info.product === 'cloud75') setupProduct()
   mediaRequested = true
+  voiceName = info.voice
   byId('media').hidden = false
   setText('voiceName', info.voice === 'kokoro' ? 'Kokoro 语音' : 'Qwen · ' + info.voice)
   audioOn.disabled = true
@@ -677,7 +678,7 @@ start.onclick = () => {
     if (VoiceOutput && audioOn.checked && previewVoice()) {
       try {
         output = new VoiceOutput(preview ? preview.clips : null, !!sim.host)
-        sim.voice = sim.scene.cabin ? cabin.bind(output,sim.scene,sim.host) : output
+        sim.voice = sim.scene.cabin ? cabin.bind(output,sim.scene,sim.host,voiceName) : output
       } catch {
         sim.voiceFailed = true
       }

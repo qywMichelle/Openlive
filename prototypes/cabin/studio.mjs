@@ -2,7 +2,7 @@ import { scarfView, modelFrame, product, winter, clamp } from './display.js'
 import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
 import { mountAvatar } from '../studio/avatar.js'
-import { cabinHost, hostShot } from './host.mjs'
+import { cabinHost, hostShot, requestedShot } from './host.mjs'
 import { cabinFrames } from './frames.mjs'
 import { installDetails } from './details.mjs'
 import { c4Text, c4Cues } from './c4.mjs'
@@ -10,7 +10,7 @@ import { bindTakes, installTakes } from './takes.mjs'
 import show from './show.json'
 
 // The optional private pack precedes Studio's normal app.js in the local build.
-const { glb, wear, hold, source, clips, c4 } = globalThis.snowAssets
+const { glb, wear, hold, source, clips, c4, replyClips } = globalThis.snowAssets
 const avatar = globalThis.snowAssets.avatar && Uint8Array.from(
   atob(globalThis.snowAssets.avatar), ch => ch.charCodeAt(0)
 ).buffer
@@ -89,8 +89,12 @@ if (movie) {
   movie.onseeked = () => paint()
   if (c4) movie.src = 'data:video/mp4;base64,' + c4
 }
-function bind(voice, selected, plan) {
+function bind(voice, selected, plan, voiceName) {
   if (selected === hostMode) {
+    if (voiceName === 'kokoro' && replyClips) {
+      const local = new Map(replyClips)
+      voice.replyClip = (text, turn) => !active.manual && requestedShot(turn.question) ? local.get(text) : null
+    }
     if (frameButton.isConnected && framesOn()) {
       voice.frames = (id,n) => cabinFrames(id,n,true)
       voice.prepareLeadMs = 24000
@@ -215,8 +219,12 @@ function paint() {
   const speaking = !active.manual && ['live','paused'].includes(active.phase)
   const automatic = lock === 'auto' && speaking
   const narrating = active.scene === hostMode && speaking && !recorded
+  const turn = active.current
+  const requested = narrating && turn?.isReply && requestedShot(turn.question)
+  // These full shots already contain a close-up or a moving 3D view.
+  const full = requested && requested !== 'hold'
   const withDetails = details?.(active.scene === single || active.scene === hostMode,
-    automatic && video === movie ? video : null, photos, narrating || (video && video === coat) ? active : null, automatic)
+    automatic && video === movie ? video : null, photos, (narrating && !full) || (video && video === coat) ? active : null, automatic)
   const face = narrating && automatic && track?.frame
   paintedFace = face
   if (automatic && narrating && track?.frames && active.phase === 'live' && !animation) {
@@ -224,9 +232,13 @@ function paint() {
   }
   stage.classList.toggle('recording',recorded || !!face)
   const t = active.time / 1000
+  // Hold the previous shot through short handoffs, without guessing which
+  // question the planner will select from a burst.
+  const between = narrating && !turn && !active.standby
+  const pending = between && active.queue.length === 1 && requestedShot(active.queue[0].text)
   const next = active.scene === hostMode && lock === 'auto'
-    ? hostShot(active.current,active.subtitle,withDetails && narrating)
-    : camera(active.scene, active.current, active.subtitle, lock)
+    ? pending || (between && shot) || hostShot(turn,active.subtitle,withDetails && narrating)
+    : camera(active.scene, turn, active.subtitle, lock)
   if (shot !== next || recorded !== (canvas.dataset.recorded === '1')) {
     canvas.dataset.recorded = recorded ? '1' : '0'
     shot = next
@@ -252,7 +264,14 @@ function paint() {
   if (recorded && lock === 'auto') return
   const elapsed = t - start
   const remaining = active.speechRemaining / 1000
-  const angle = lock === 'auto' ? 2 * Math.PI * elapsed / Math.max(.2, elapsed+remaining) : yaw
+  let angle = yaw
+  if (lock === 'auto' && !between) {
+    // A streamed TTS duration grows as new audio arrives. Never rotate backwards.
+    if (requested === 'model') {
+      const seconds = track && !turn.visible ? 0 : Math.max(0,t-turn.start/1000)
+      angle = 2 * Math.PI * Math.min(1,seconds/4)
+    } else angle = 2 * Math.PI * elapsed / Math.max(.2, elapsed+remaining)
+  }
   if (shot === 'wear' || shot === 'hold') {
     winter(context,photos[shot],t,elapsed,shot==='hold')
   } else if (shot === 'model' && view) {
