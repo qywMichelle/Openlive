@@ -75,6 +75,7 @@ class AgentSimulation extends BaseSimulation {
     this.host = scene?.makeHost?.(this.goal)
     this.decide = decide
     this.reconnecting = false
+    this.retryNext = false
     this.failureReason = ''
     this.onlinePlan = null
     this.metrics = { answered: 0, handled: 0, dismissed: 0, duplicates: 0,
@@ -144,6 +145,7 @@ class AgentSimulation extends BaseSimulation {
     this.cancel()
     this.clearGuard()
     this.reconnecting = true
+    this.retryNext = false
     if (this.current) {
       this.current.considered = true
       this.current.waitAfter = null
@@ -155,13 +157,16 @@ class AgentSimulation extends BaseSimulation {
   useLocal(code) {
     const reasons = { timeout: '模型响应超时', auth: this.host ? '模型鉴权失败，请核对服务地址与密钥后重启' : '调试授权失效', network: '模型服务连接失败',
       limited: '模型服务限流', format: '模型返回格式异常', invalid: '请求未通过校验', tools: '模型操作全部被拒绝' }
+    // Spend just the next normal cabin request, never replay the failed message.
+    this.retryNext = !!(this.host && this.decide && !this.failed && !this.reconnecting &&
+      ['network','timeout','format'].includes(code))
     this.failureReason = Object.hasOwn(reasons, code) ? reasons[code] : reasons.network
     if (!this.host && !this.failed && this.plan.length) this.onlinePlan = this.plan.slice()
     this.desk.cancel()
     this.metrics.errors++
     this.failed = true
     this.reconnecting = false
-    this.log(this.failureReason + ' · 离线继续，可手动重连')
+    this.log(this.failureReason + (this.retryNext ? ' · 本段离线，下次自动重连' : ' · 离线继续，可手动重连'))
   }
 
   get research() { return this.desk.records }
@@ -325,7 +330,7 @@ class AgentSimulation extends BaseSimulation {
         [...this.subtitle].length < this.current.letters.length) this.finish('自然插话')
     if (!this.manual) this.helper?.tick(this)
     if (!this.manual && !this.failed) this.desk.tick(this)
-    if (this.standby || (this.wallNow && this.decide && (!this.failed || this.reconnecting) && this.wallNow() < this.wallBefore)) return
+    if (this.standby || (this.wallNow && this.decide && (!this.failed || this.reconnecting || this.retryNext) && this.wallNow() < this.wallBefore)) return
     if (!this.manual && !this.thinking && this.wakeAt !== null && this.time >= this.wakeAt) {
       this.think(this.wakeReason, this.wakePreparing)
       return
@@ -387,10 +392,13 @@ class AgentSimulation extends BaseSimulation {
       key:JSON.stringify([draft.brief,speech.step,speech.text]),
       controller:new AbortController(), voice:this.voice
     }
-    if (!draft.brief || !this.decide || this.failed) {
+    if (!draft.brief || !this.decide || (this.failed && !this.retryNext)) {
       slot.voice.prepare(speech.text)
       return
     }
+    // Consume the single opportunity on dispatch, even if chat cancels the preview.
+    slot.recovery = this.retryNext
+    this.retryNext = false
     const {signal} = slot.controller
     this.metrics.requests++
     slot.sentAt = this.wallNow?.()
@@ -428,7 +436,7 @@ class AgentSimulation extends BaseSimulation {
     }
     const turn = {
       controller: new AbortController(), serial: this.serial, speaking: this.current,
-      retry: this.reconnecting, online: !!this.decide && (!this.failed || this.reconnecting),
+      retry: this.reconnecting, online: !!this.decide && (!this.failed || this.reconnecting || this.retryNext),
       decisionAt: this.time, preparing, reason, eligible: input.chat_helper?.eligible || []
     }
     this.request = turn
@@ -452,8 +460,9 @@ class AgentSimulation extends BaseSimulation {
         const speech = turn.draft.calls.find(c=>c.name==='speak')
         const key = JSON.stringify([turn.draft.brief,speech?.step,speech?.text])
         if (!speech || this.ahead.key !== key || input.messages.length ||
-            !!this.ahead.result !== !!(turn.online && turn.draft.brief)) this.dropAhead()
+            !!this.ahead.result !== !!((turn.online || this.ahead.recovery) && turn.draft.brief)) this.dropAhead()
         else {
+          if (this.ahead.recovery) turn.online = turn.recovery = true
           turn.ahead = this.ahead
           this.ahead = null
           turn.controller = turn.ahead.controller
@@ -474,6 +483,8 @@ class AgentSimulation extends BaseSimulation {
       return
     }
     if (turn.ahead) return this.ask(turn,input)
+    turn.recovery = this.retryNext
+    this.retryNext = false
     if (this.wallNow) {
       turn.sentAt = this.wallNow()
       this.wallBefore = turn.sentAt + 1000
@@ -540,14 +551,14 @@ class AgentSimulation extends BaseSimulation {
       }
       turn.decisionAt = this.time
       decision = turn.draft || demoDecision(this.observation('切换离线'), this.scene, this.audience)
-    } else if (turn.retry) {
+    } else if (turn.retry || turn.recovery) {
       // A valid envelope is not enough: the runtime must also accept an action.
       beforeRetry = { plan: this.plan, done: this.done }
       if (this.onlinePlan) {
         this.plan = this.onlinePlan.slice()
         this.done = this.done.filter(step => this.plan.includes(step))
       }
-      this.failed = this.reconnecting = false
+      this.failed = this.reconnecting = this.retryNext = false
     }
     this.observed = turn.serial
     this.summary = decision.summary

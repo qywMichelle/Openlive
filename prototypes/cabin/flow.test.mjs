@@ -146,3 +146,41 @@ test('voice loss after eight angles still leaves a valid next local draft',()=>{
   assert(!next.brief.detail.includes('undefined'))
   assert(!next.calls.at(-1).text.includes('undefined'))
 })
+
+test('a discarded recovery preview cannot buy a third attempt on chat',async()=>{
+  const calls=[]
+  const {sim}=setup(async brief=>{
+    calls.push(brief)
+    throw Object.assign(new Error(),{code:calls.length===1?'network':'auth'})
+  })
+  await flush()
+  assert(sim.failed && sim.retryNext)
+  sim.tick(1500)
+  await flush()
+  assert.equal(calls.length,2)
+  sim.send('小林','怎么搭配毛衣？')
+  sim.tick(400)
+  await flush()
+  assert.equal(calls.length,2)
+  assert(sim.failed && !sim.retryNext && sim.current.isReply)
+})
+
+test('a successful recovery preview is used exactly once after promotion',async()=>{
+  let calls=0
+  const {sim,tracks}=setup(async()=>{
+    if(++calls===1)throw new Error('unavailable')
+    return {text:second}
+  })
+  await flush()
+  sim.tick(1500)
+  await flush()
+  assert(sim.failed)
+  tracks[0].visible=tracks[0].played=tracks[0].text.length
+  tracks[0].done=true
+  sim.tick(300)
+  await flush()
+  assert.equal(calls,2)
+  assert(!sim.failed && !sim.retryNext)
+  assert.equal(sim.metrics.recoveries,1)
+  assert(tracks[1].warm)
+})

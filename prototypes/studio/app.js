@@ -518,10 +518,11 @@ function render() {
   byId('recovery').hidden = !offline
   brain.classList.toggle('offline', !!offline)
   if (offline) {
-    setText('modelStatus', sim.reconnecting
+    const recovering = sim.ahead?.recovery || sim.request?.recovery
+    setText('modelStatus', recovering ? '正在自动重连模型…' : sim.reconnecting
       ? paused ? '重连已暂停' : current ? '本段结束后重连模型' : '正在重连模型…'
-      : (sim.failureReason || '模型暂不可用') + ' · 已切换至离线模拟')
-    byId('reconnect').disabled = !live || sim.manual || sim.reconnecting
+      : (sim.failureReason || '模型暂不可用') + (sim.retryNext ? ' · 本段离线，下次自动重连' : ' · 已切换至离线模拟'))
+    byId('reconnect').disabled = !live || sim.manual || sim.reconnecting || !!recovering
   }
   byId('review').hidden = !agent || phase === 'ready'
   byId('resumeDecisions').hidden = !live || !sim.standby

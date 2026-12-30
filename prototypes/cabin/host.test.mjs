@@ -346,3 +346,42 @@ test('a local viewing reply returns promptly to the interrupted opening',()=>{
   assert.equal(sim.current.letters.join(''),'接着看细节。')
   assert.deepEqual(calls,[])
 })
+
+test('one transient failure falls back for this beat and recovers on the next real brief',async()=>{
+  for (const code of ['timeout','network','format']) {
+    const calls=[]
+    const sim=room(async brief=>{
+      calls.push(brief)
+      if(calls.length===1)throw Object.assign(new Error(),{code})
+      return {text:'换个方向看交叉的地方，深色格子更清楚。'}
+    })
+    await Promise.resolve()
+    assert(sim.failed && sim.retryNext)
+    assert.equal(calls.length,1)
+    const local=sim.current.letters.join('')
+    sim.tick(17000)
+    await Promise.resolve()
+    assert.equal(calls.length,2)
+    assert.deepEqual(calls[1].previous,[local])
+    assert(!sim.failed && !sim.retryNext)
+    assert.equal(sim.metrics.recoveries,1)
+    assert.equal(sim.metrics.errors,1)
+  }
+})
+
+test('no retry loop after two transient failures, authentication, rate or input errors',async()=>{
+  for(const [code,expected] of [['network',2],['invalid',1],['auth',1],['limited',1]]){
+    let calls=0
+    const sim=room(async()=>{
+      calls++
+      throw Object.assign(new Error(),{code})
+    })
+    for(let i=0;i<6;i++){
+      await Promise.resolve()
+      sim.tick(12000)
+    }
+    assert.equal(calls,expected)
+    assert(sim.failed && !sim.retryNext)
+    assert(sim.host.recent.length>=2)
+  }
+})

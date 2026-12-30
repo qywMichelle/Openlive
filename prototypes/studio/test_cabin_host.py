@@ -139,3 +139,16 @@ class CabinTests(unittest.TestCase):
                 body += b"data: [DONE]\n"
             with self.assertRaises(ValueError):
                 cabin_host.read_stream(io.BytesIO(body))
+
+    def test_studio_handoff_keeps_only_known_statuses_and_rechecks_speech(self):
+        response = Mock()
+        self.model.complete.side_effect = lambda *_: local.read_cabin_reply(response)
+        for status in (401, 403, 422, 429, 502, 503, 504, 302, 500):
+            response.status = status
+            result = self.submit()
+            self.assertEqual(result.status_code, 503 if status in (302, 500) else status)
+        response.read.assert_not_called()
+        response.status = 200
+        for text, status in [("领口可以留出红线。", 200), ("价格未知", 502), ("x" * 8193, 502)]:
+            response.read.return_value = json.dumps({"text": text}).encode()
+            self.assertEqual(self.submit().status_code, status)

@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import getpass
+import json
 import os
 from http.client import HTTPException as ProtocolError
 from pathlib import Path
@@ -27,6 +28,21 @@ ROOT = Path(__file__).parent
 HOST = "127.0.0.1"
 PORT = 8111
 ADDRESS = f"{HOST}:{PORT}"
+
+
+def read_cabin_reply(response):
+    """Preserve only known Studio error categories across a local handoff."""
+    if response.status != 200:
+        if response.status in (401, 403, 422, 429, 502, 503, 504):
+            raise HTTPException(response.status)
+        raise HTTPException(503)
+    body = response.read(8193)
+    if len(body) > 8192:
+        raise ValueError("Oversized local response")
+    result = json.loads(body)
+    if not isinstance(result, dict) or not isinstance(result.get("text"), str):
+        raise TypeError("Invalid local response")
+    return result["text"]
 
 
 def create_app(
