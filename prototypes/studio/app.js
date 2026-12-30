@@ -58,7 +58,7 @@ async function refreshBrain() {
     if (res.ok) {
       const info = await res.json()
       showIdle(info.qsIdle)
-      cabin?.prepareIntro?.(info.c4, info.cabinFrames)
+      cabin?.prepareIntro?.(info.c4, info.cabinFrames, info.coat)
       if (info.voice && !mediaRequested) {
         setupMedia(info)
         if (!info.avatar) cabin?.hostReady(false)
@@ -468,6 +468,7 @@ function render() {
     setText('voiceName', sim.scene === cabin?.single ? '视频原声与问答' : 'Kokoro · 专场预录')
   }
   const recorded = current?.track?.video && !current.track.stopped
+  const buffered = current?.track?.parts?.some(part => part.start != null)
   const live = phase === 'live', paused = phase === 'paused'
   const active = live || paused
   audioOn.disabled = active || !VoiceOutput
@@ -476,7 +477,7 @@ function render() {
     if (rate.disabled) rate.value = '1'
     const state = sim.failedChapter ? '视频中断 · 跳过本章，后续仅字幕' : sim.voiceFailed ? '语音中断 · 已切换字幕'
       : !(active ? output : audioOn.checked) ? '仅字幕'
-      : paused ? '已暂停' : recorded ? '本地视频 · 原声' : current?.track ? current.visible ? '播放中' : '正在合成…'
+      : paused ? '已暂停' : recorded ? '本地视频 · 原声' : current?.track ? current.visible || buffered ? '播放中' : '正在合成…'
       : preview ? current ? '本句仅字幕' : sim.scene.product ? '讲稿有声 · 问答仅字幕' : '讲稿与常见问答有声 · 自由发言仅字幕'
       : '本地合成 · 1 倍速'
     byId('audioState').classList.toggle('warning', !!sim.voiceFailed)

@@ -145,11 +145,12 @@ class Speech:
         short = self.name == "kokoro" and request.headers.get("x-openlive-cadence") == "cabin"
         bridge = getattr(request.app.state, "cabin_frames", None) if short else None
         register = None
-        if bridge and request.headers.get("x-openlive-frames") == "1":
+        mode = request.headers.get("x-openlive-frames")
+        if bridge and mode in ("1", "prepare"):
             loop = asyncio.get_running_loop()
 
             def register(pcm, rate):
-                key = bridge.issue(pcm, rate)
+                key = bridge.issue(pcm, rate, prepare=mode == "prepare")
                 if key:
                     loop.call_soon_threadsafe(loop.call_later, 15, bridge.expire, key)
                 return key

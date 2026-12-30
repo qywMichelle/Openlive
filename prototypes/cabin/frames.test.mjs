@@ -5,7 +5,7 @@ import {cabinFrames} from './frames.mjs'
 const id = 'abc12345'.repeat(4)
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const packet = i => [0,0,0,4,i,0,0,0]
-function setup(t, decode) {
+function setup(t, decode, prefetch = false) {
   let stream, signal
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     assert.equal(url,'./api/cabin/frames/'+id)
@@ -17,7 +17,7 @@ function setup(t, decode) {
   const saved = globalThis.createImageBitmap
   globalThis.createImageBitmap = decode
   t.after(()=>{globalThis.createImageBitmap=saved})
-  const film = cabinFrames(id,960*5)
+  const film = cabinFrames(id,960*5,prefetch)
   return {film,signal,stream}
 }
 
@@ -69,4 +69,32 @@ test('invalid ids, oversized frames, broken streams and invalid JPEGs never prod
       assert(!film.frame(0))
     })
   }
+})
+
+test('a prefetch is invisible until every frame has decoded',async t=>{
+  const {film,stream}=setup(t,async blob=>({
+    width:704,height:384,n:new Uint8Array(await blob.arrayBuffer())[0],close(){}
+  }),true)
+  stream.enqueue(Uint8Array.from(packet(0)))
+  await tick()
+  assert(!film.frame(0))
+  stream.enqueue(Uint8Array.from([1,2,3,4].flatMap(packet)))
+  assert.equal(await film.prepared,true)
+  assert.equal(film.frame(0).n,0)
+  film.close()
+  assert(!film.frame(0))
+})
+
+test('one bad JPEG or a truncated response invalidates the whole prepared phrase',async t=>{
+  for(const truncated of [true,false]) await t.test(String(truncated),async child=>{
+    const {film,stream}=setup(child,async blob=>{
+      const n=new Uint8Array(await blob.arrayBuffer())[0]
+      if(n===3)throw Error('bad JPEG')
+      return {width:704,height:384,close(){}}
+    },true)
+    stream.enqueue(Uint8Array.from((truncated?[0,1]:[0,1,2,3,4]).flatMap(packet)))
+    stream.close()
+    assert.equal(await film.prepared,false)
+    assert(!film.frame(0))
+  })
 })

@@ -7,6 +7,7 @@ from pathlib import Path
 from time import monotonic
 
 C4_SHA256 = "43219cfe12fa900c2313929ad020d48d17d4fd0da435e782e94f14dc7e15eba1"
+COAT_SHA256 = "d5d84ef3db5b65058085263273635db2809a2e4af442ffb3c5ba47965495e18b"
 MAX_BYTES = 64 * 1024 * 1024
 TIMEOUT = 10
 ROUTE = "/v1/cabin/c4.mp4"
@@ -64,3 +65,14 @@ def load_c4(source: str) -> bytes:
     except (OSError, HTTPException, ValueError, TypeError, OverflowError):
         pass
     raise ValueError("Approved C4 recording unavailable or invalid")
+
+
+def load_coat(source):
+    """One local, verified AVA-22 clip. Never accept a web address or arbitrary file."""
+    path = Path(source)
+    if path.is_absolute() and path.suffix.lower() == ".mp4" and path.is_file():
+        with path.open("rb") as file:
+            data = file.read(4 * 1024 * 1024 + 1)
+        if sha256(data).hexdigest() == COAT_SHA256:
+            return data
+    raise ValueError("Invalid coat clip")

@@ -45,9 +45,9 @@ class CabinFrames:
         self.port = port
         self.pending = {}
         self.lock = Lock()
-        self.slots = asyncio.Semaphore(3)
+        self.slots = asyncio.Semaphore(1)
 
-    def issue(self, pcm, rate):
+    def issue(self, pcm, rate, *, prepare=False):
         # Called on a synthesis worker. The browser never supplies audio or a target.
         if rate != 24000 or not 0 < len(pcm) <= 2 * MAX_SAMPLES or len(pcm) % 2:
             return None
@@ -55,7 +55,7 @@ class CabinFrames:
         with self.lock:
             if len(self.pending) >= 12:
                 self.pending.pop(next(iter(self.pending)))
-            self.pending[key] = (monotonic() + 15, pcm)
+            self.pending[key] = (monotonic() + 15, pcm, prepare)
         return key
 
     def expire(self, key):
@@ -70,12 +70,12 @@ class CabinFrames:
         if self.slots.locked():
             raise HTTPException(503)
         return StreamingResponse(
-            self.stream(key, entry[1]),
+            self.stream(key, entry[1], prepare=entry[2]),
             media_type="application/octet-stream",
             headers={"Cross-Origin-Resource-Policy": "same-origin"},
         )
 
-    async def stream(self, key, pcm):
+    async def stream(self, key, pcm, *, prepare=False):
         samples = len(pcm) // 2
         header = HEADER.pack(b"OLV1", bytes.fromhex(key), sha256(pcm).digest(), samples)
         # Response iteration can start later than take(). Never queue a stale utterance.
@@ -83,7 +83,8 @@ class CabinFrames:
             return
         writer = None
         try:
-            async with asyncio.timeout(12), self.slots:
+            # Only the receiver gets more time to drain the forwarded JPEGs.
+            async with asyncio.timeout(32 if prepare else 12), self.slots:
                 reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
                 writer.write(header + pcm)
                 await writer.drain()

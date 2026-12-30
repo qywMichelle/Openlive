@@ -376,7 +376,7 @@ class AgentSimulation extends BaseSimulation {
     if (!line?.visible || !this.voice?.prepare || this.manual || this.thinking || this.ahead ||
         line.considered || this.reconnecting || this.queue.some(m=>this.pendingId(m.id))) return
     const left = this.speechRemaining
-    if (!left || left > 4800 || !(line.track?.complete || line.track?.video)) return
+    if (!left || left > (this.voice.prepareLeadMs || 4800) || !(line.track?.complete || line.track?.video)) return
     line.considered = true
     const preview = this.host.preview(line,this.time+left,this.goal,this.plan)
     if (!preview) return

@@ -30,7 +30,7 @@ async function* packets(body, count) {
   }
 }
 
-export function cabinFrames(id, samples) {
+export function cabinFrames(id, samples, prefetch = false) {
   if (!/^[a-f0-9]{32}$/.test(id) || !(samples > 0 && samples <= 153600)) return null
   const controller = new AbortController()
   const queue = new Map()
@@ -75,16 +75,39 @@ export function cabinFrames(id, samples) {
     })
     if (!response.ok) throw Error('Frames unavailable')
     let index = 0
-    for await (const bytes of packets(response.body,Math.ceil(samples/960))) {
-      if (controller.signal.aborted) return
-      if (index >= target-2) queue.set(index,bytes)
-      if (index++ === target) decode()
+    const count = Math.ceil(samples/960)
+    for await (const bytes of packets(response.body,count)) {
+      if (controller.signal.aborted) return false
+      if (prefetch) {
+        // Validate every JPEG before allowing this phrase on air. Retain only
+        // compressed frames and the first bitmap while the audio is silent.
+        const bitmap = await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}))
+        if (controller.signal.aborted || bitmap.width !== 704 || bitmap.height !== 384) {
+          bitmap.close()
+          close()
+          return false
+        }
+        if (index === 0) {
+          image = bitmap
+          shown = 0
+        } else {
+          bitmap.close()
+          queue.set(index,bytes)
+        }
+        index++
+      } else {
+        if (index >= target-2) queue.set(index,bytes)
+        if (index++ === target) decode()
+      }
     }
+    return index === count && !controller.signal.aborted
   }
-  read().catch(close)
+  let complete = false
+  const prepared = read().then(ok => complete = ok).catch(()=>{close();return false})
   return {
-    close,
+    close, prepared,
     frame(seconds) {
+      if (prefetch && !complete) return null
       target = Math.floor(seconds*25)
       for (const key of queue.keys()) if (key < target-2) queue.delete(key)
       decode()

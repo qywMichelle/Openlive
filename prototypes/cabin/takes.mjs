@@ -95,11 +95,12 @@ export function bindTakes(voice, scene, takes, stage, warn) {
   const positions = new Map()
   let recording
   return {
+    prepareLeadMs: voice.prepareLeadMs,
     prepare: voice.prepare?.bind(voice),
     discard: voice.discard?.bind(voice),
     play(text, turn) {
       const take = takes.get(chapterFor(scene,text,turn))
-      if (!take) return voice.play(text)
+      if (!take) return voice.play(text,turn)
       const video = take.video
       // Reuse the paused clock. On a non-range HTTP response even seeking to
       // the current position can clamp Chrome back to the first frame.
@@ -110,7 +111,7 @@ export function bindTakes(voice, scene, takes, stage, warn) {
       stage.append(video)
       recording = new RecordedTrack(video,[...text].length,() => {
         warn?.('视频未能播放，本段改用原讲解。')
-        return voice.play(text)
+        return voice.play(text,turn)
       })
       recording.cues = take.cues
       recording.onStop = time => positions.set(take,time)

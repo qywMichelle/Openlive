@@ -31,21 +31,54 @@ const single = c4 && {
 }
 const movie = (c4 || hostMode) && document.createElement('video')
 let introAvailable = false
+// Phrase boundaries fall within the pauses of the verified Mac audio.
+const coatCues = [
+  [0,1500,'配深灰大衣时，'],
+  [1500,4260,'可以把浅驼色的一面翻到领口，'],
+  [4260,6360,'留一条细红线在外面。']
+]
+const coatText = coatCues.map(row=>row[2]).join('')
+const coat = hostMode && document.createElement('video')
+const openingButton = document.createElement('button')
+openingButton.id = 'cabinOpening'
+openingButton.title = '开播前切换已备好的数字人片段'
+let useCoat = false
+function selectOpening(value) {
+  useCoat = value
+  openingButton.textContent = useCoat ? '开场 · 大衣搭配 6 秒' : introAvailable ? '开场 · 雪屋 32 秒' : '开场 · 直接讲解'
+}
+openingButton.onclick = () => selectOpening(!useCoat)
 const frameButton = document.createElement('button')
 frameButton.hidden = true
-frameButton.textContent = '云端画面'
-frameButton.title = '开播前启用，将合成语音发送到已授权的画面服务'
+frameButton.textContent = '云端备片'
+frameButton.title = '只为下段主动讲解向画面服务发送合成语音。弹幕回答和人工发言不申请画面'
 frameButton.setAttribute('aria-pressed','false')
 frameButton.onclick = () => frameButton.setAttribute('aria-pressed',String(!framesOn()))
 function framesOn() { return frameButton.getAttribute('aria-pressed') === 'true' }
-function prepareIntro(enabled, frames) {
+function prepareIntro(enabled, frames, sample) {
   if (!hostMode) return
-  if (frames === true) {
+  if (frames === true && !frameButton.isConnected) {
     controls.prepend(frameButton)
     frameButton.hidden = active?.scene !== hostMode
   }
   introAvailable = enabled === true
   if (introAvailable && !movie.src) movie.src = './cabin-c4.mp4'
+  if (sample && !coat.src) {
+    coat.className = 'recordedTake'
+    coat.setAttribute('aria-label','雪屋 · 大衣搭配')
+    coat.playsInline = true
+    coat.preload = 'auto'
+    coat.onloadeddata = () => {
+      if (!openingButton.isConnected) {
+        controls.prepend(openingButton)
+        openingButton.hidden = active?.scene !== hostMode
+        const preferCoat = new URLSearchParams(location.search).get('opening') === 'coat'
+        selectOpening((!active || active.phase === 'ready') && (preferCoat || !introAvailable))
+      }
+      paint()
+    }
+    coat.src = './cabin-coat.mp4'
+  }
 }
 if (movie) {
   movie.className = 'recordedTake'
@@ -59,13 +92,18 @@ if (movie) {
 function bind(voice, selected, plan) {
   if (selected === hostMode) {
     if (frameButton.isConnected && framesOn()) {
-      voice.frames = cabinFrames
+      voice.frames = (id,n) => cabinFrames(id,n,true)
+      voice.prepareLeadMs = 24000
+      voice.leadSeconds = () => (active?.speechRemaining || 0)/1000
       voice.allowFrames = () => active?.scene === hostMode && !active.manual
     }
-    if (!introAvailable || movie.error || movie.readyState < 1) return voice
-    plan.intro = c4Text
-    const opening = { chapters:['雪屋开场'], script:[c4Text] }
-    const takesForHost = new Map([[0,{video:movie,cues:c4Cues}]])
+    const clip = useCoat && !coat.error && coat.readyState >= 2 ? coat : introAvailable && movie
+    if (!clip || clip.error || clip.readyState < 1) return voice
+    if (clip.currentTime) clip.currentTime = 0
+    plan.intro = clip === coat ? coatText : c4Text
+    const opening = { chapters:['雪屋开场'], script:[plan.intro] }
+    const cues = clip === coat ? coatCues : c4Cues
+    const takesForHost = new Map([[0,{video:clip,cues}]])
     return bindTakes(voice,opening,takesForHost,stage,() => takesForHost.clear())
   }
   if (selected !== single) return takes.bind(voice)
@@ -92,7 +130,8 @@ function togglePresenter(value) {
 function hostReady(ok, detail = '') {
   host.title = ok ? '显示或隐藏 3D 讲解员' : String(detail).slice(0,120)
   host.disabled = !ok
-  host.textContent = ok ? '动态主播' : '主播不可用'
+  host.textContent = ok ? '动态主播' : '3D 主播不可用'
+  host.hidden = active?.scene === single || (!ok && active?.scene === hostMode)
   togglePresenter(ok && !(hostMode && active?.scene === hostMode && introAvailable))
 }
 host.onclick = () => togglePresenter(!hosted)
@@ -166,7 +205,7 @@ function followFrames() {
 }
 function paint() {
   if (!active || !ready) return
-  frameButton.disabled = !['ready','ended'].includes(active.phase)
+  openingButton.disabled = frameButton.disabled = !['ready','ended'].includes(active.phase)
   const track = active.current?.track
   const video = track?.video && !track.stopped ? track.video : null
   const preview = active.scene === single && active.phase === 'ready' &&
@@ -177,7 +216,7 @@ function paint() {
   const automatic = lock === 'auto' && speaking
   const narrating = active.scene === hostMode && speaking && !recorded
   const withDetails = details?.(active.scene === single || active.scene === hostMode,
-    automatic && video === movie ? video : null, photos, narrating ? active : null, automatic)
+    automatic && video === movie ? video : null, photos, narrating || (video && video === coat) ? active : null, automatic)
   const face = narrating && automatic && track?.frame
   paintedFace = face
   if (automatic && narrating && track?.frames && active.phase === 'live' && !animation) {
@@ -196,7 +235,8 @@ function paint() {
   }
   const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
   const sound = recorded ? ' · 视频原声' : !active.current ? '' : track ? ' · 合成旁白' : ' · 仅字幕'
-  const description = face ? '云端画面 · 本地语音'
+  const description = face ? '已备讲解 · 本地语音'
+    : video && video === coat && lock === 'auto' ? '大衣搭配 · 已备短片'
     : active.scene === single && track?.replaced ? '视频无法播放 · 已切换旁白'
     : preview ? 'C4 · 32.4 秒 · 八句口播'
     : recorded && lock === 'auto' ? (active.scene === hostMode ? '云端 C4 录播 · 原声' : '本地口播视频 · 原声') : label + sound
@@ -227,8 +267,8 @@ function update(sim) {
   if (!sim.scene.cabin && !active) return
   active = sim.scene.cabin ? sim : null
   details?.(sim.scene === single,null,photos)
-  frameButton.hidden = sim.scene !== hostMode
-  host.hidden = sim.scene === single
+  openingButton.hidden = frameButton.hidden = sim.scene !== hostMode
+  host.hidden = sim.scene === single || (host.disabled && sim.scene === hostMode)
   if (sim.scene === single && sim.phase === 'ready' && movie.currentTime) movie.currentTime = 0
   canvas.hidden = controls.hidden = !active
   stage.classList.toggle('snow',!!active)

@@ -179,20 +179,23 @@ test('natural handoff drains just the current phrase and drops queued audio befo
   const output = new VoiceOutput(null,true)
   t.after(()=>output.dispose())
   const released = []
-  output.frames = id => ({frame:time=>[id,time],close:()=>released.push(id)})
+  output.frames = id => ({prepared:Promise.resolve(true),frame:time=>[id,time],close:()=>released.push(id)})
+  output.leadSeconds = () => 10
+  output.prepare('甲乙丙丁戊己')
+  await new Promise(resolve=>setImmediate(resolve))
   const turn = output.play('甲乙丙丁戊己')
   await new Promise(resolve=>setImmediate(resolve))
   output.context.currentTime=.5
   assert.deepEqual(turn.frame,['0',.48])
   turn.yieldAtBoundary()
-  assert.deepEqual(released,['2'])
+  assert.deepEqual(released,[])
   assert.equal(sources.length,3)
   assert(!sources[0].stopped)
   assert(sources[1].stopped && sources[2].stopped)
   assert.equal(turn.progress().interrupted,false)
   output.context.currentTime=1.1
   assert.equal(turn.progress().played,2)
-  assert.deepEqual(released,['2','0'])
+  assert.deepEqual(released,['0'])
   assert(!turn.frame)
   assert.equal(turn.progress().interrupted,true)
   assert.equal(turn.progress().done,false)
@@ -256,4 +259,65 @@ test('silent cabin buffers start only on matching playback and never outlive can
   output.prepare('第四')
   output.dispose()
   assert(requests.at(-1).signal.aborted)
+})
+
+test('single-flight cabin preparation skips late pictures and never sends replies',async t=>{
+  const {VoiceOutput}=await import('./voice.mjs')
+  const tick=()=>new Promise(resolve=>setImmediate(resolve))
+  const prior=global.AudioContext
+  global.AudioContext=class {
+    currentTime=0
+    state='running'
+    async resume(){}
+    async close(){}
+    createAnalyser(){return {connect(){}}}
+    createBuffer(){return {sampleRate:24000,length:2,duration:1,getChannelData:()=>new Float32Array(2)}}
+    createBufferSource(){return {start(){},stop(){},connect(){},disconnect(){}}}
+  }
+  t.after(()=>{global.AudioContext=prior})
+  const wanted=[],opened=[],closed=[]
+  t.mock.method(global,'fetch',async (_,opts)=>{
+    wanted.push(opts.headers['X-OpenLive-Frames'])
+    const lines=[0,1,2].map(start=>JSON.stringify({start,end:start+1,rate:24000,pcm:'AQACAA==',frame_id:String(start)}))
+    return new Response([...lines,'{"done":true}',''].join('\n'))
+  })
+  const output=new VoiceOutput(null,true)
+  t.after(()=>output.dispose())
+  output.leadSeconds=()=>4
+  let finish
+  output.frames=id=>{
+    opened.push(id)
+    return {prepared:new Promise(resolve=>{finish=resolve}),frame:()=>id,close:()=>closed.push(id)}
+  }
+  output.prepare('甲乙丙')
+  await tick()
+  assert.deepEqual(opened,['1'])
+  const talk=output.play('甲乙丙')
+  output.context.currentTime=.5
+  talk.yieldAtBoundary()
+  assert.deepEqual(closed,['1'])
+  finish(true)
+  await tick()
+  assert(!talk.frame)
+  talk.stop()
+
+  output.prepare('甲乙丙')
+  await tick()
+  const late=output.play('甲乙丙')
+  output.context.currentTime=1.7
+  finish(true)
+  await tick()
+  assert(!late.frame)
+  assert(!late.failed)
+  assert.equal(late.progress().played,1)
+  late.stop()
+  output.prepare('甲乙丙')
+  await tick()
+  const reply=output.play('甲乙丙',{isReply:true})
+  await tick()
+  assert.equal(wanted.at(-1),undefined)
+  assert(!reply.frames)
+  assert.deepEqual(closed,['1','1','1'])
+  assert.deepEqual(opened,['1','1','1'])
+  reply.stop()
 })

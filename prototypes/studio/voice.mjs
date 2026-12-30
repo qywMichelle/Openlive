@@ -32,10 +32,11 @@ export class VoiceOutput {
     this.next = null
   }
 
-  play(text) {
+  play(text,turn) {
     if (this.clips && !Object.hasOwn(this.clips, text)) return null
     let track
-    if (this.next?.text === text && !this.next.track.failed) {
+    if (this.next?.text === text && !this.next.track.failed && !turn?.isReply &&
+        this.allowFrames?.() !== false) {
       track = this.next.track
       this.next = null
       track.activate()
@@ -77,7 +78,9 @@ class SpeechTrack {
   constructor(output, text, silent = false) {
     this.silent = silent
     this.output = output
-    this.frames = output.short && output.allowFrames?.() !== false ? output.frames : null
+    // Only a silent preview of an upcoming host beat may request a visual.
+    this.frames = silent && output.short && output.allowFrames?.() !== false ? output.frames : null
+    this.prefixSeconds = 0
     this.controller = new AbortController()
     this.sources = new Set()
     this.parts = []
@@ -89,7 +92,7 @@ class SpeechTrack {
     const signal = this.controller.signal
     const res = this.output.clips ? new Response(this.output.clips[text]) : await fetch('./api/speech', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio',
-        ...(this.frames ? {'X-OpenLive-Frames':'1'} : {}),
+        ...(this.frames ? {'X-OpenLive-Frames':'prepare'} : {}),
         ...(this.output.short ? {'X-OpenLive-Cadence':'cabin'} : {}) },
       body: JSON.stringify({ text }), signal: AbortSignal.any([signal, AbortSignal.timeout(180000)])
     })
@@ -132,14 +135,32 @@ class SpeechTrack {
     const part = {from,end,buffer,frame_id}
     this.parts.push(part)
     if (!this.silent) this.start(part,last)
-    if (this.parts.length <= (this.silent ? 1 : 2)) this.prepareFrames(part)
+    if (this.frames && this.silent && !this.requested && frame_id && rate === 24000) {
+      // The warm service is single-flight. Pick one phrase with enough lead time.
+      const runway = this.prefixSeconds + (this.output.leadSeconds?.() || 0)
+      // AVA-22 took 4.8 s for 0.94 s of audio and 13.55 s for 6.35 s.
+      if (runway >= 3.25 + 1.7 * buffer.duration) {
+        this.requested = true
+        this.prepareFrames(part)
+      }
+    }
+    this.prefixSeconds += buffer.duration
   }
 
   prepareFrames(part) {
-    if (!part?.frame_id || !this.frames || part.buffer.sampleRate !== 24000) return
-    const id = part.frame_id
-    part.frame_id = null
-    part.visual = this.frames(id,part.buffer.length)
+    try {
+      const visual = this.frames(part.frame_id,part.buffer.length)
+      if (!visual) return
+      part.visual = visual
+      visual.prepared.then(ok => {
+        if (part.visual !== visual) return
+        const now = this.output.context.currentTime
+        if (!ok || (part.start != null && now >= part.start)) this.releaseFrames(part)
+        else part.ready = true
+      }).catch(()=>this.releaseFrames(part))
+    } catch {
+      this.releaseFrames(part)
+    }
   }
 
   releaseFrames(part) {
@@ -188,17 +209,15 @@ class SpeechTrack {
     if (this.stoppedAt != null || this.silent) return null
     const now = this.output.context.currentTime
     const part = this.parts.find(p => p.start <= now && now < p.until)
-    return part?.visual?.frame(now - part.start)
+    return part?.ready ? part.visual?.frame(now - part.start) : null
   }
 
   progress() {
     const now = this.stoppedAt ?? this.output.context.currentTime
     const part = this.parts.find(p => p.until > now)
     if (this.frames && this.stoppedAt == null) {
-      for (const p of this.parts) if (p.visual && p.until <= now) this.releaseFrames(p)
-      if (part) {
-        this.prepareFrames(part)
-        this.prepareFrames(this.parts[this.parts.indexOf(part)+1])
+      for (const p of this.parts) {
+        if (p.visual && (p.until <= now || (p.start <= now && !p.ready))) this.releaseFrames(p)
       }
     }
     const played = part ? part.from : this.parts.at(-1)?.end || 0

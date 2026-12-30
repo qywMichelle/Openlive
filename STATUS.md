@@ -4,12 +4,12 @@
 
 - Mac 互动版入口已更新为 8122。旧 8120 保留但停用其保活。QS DeepSeek 请求已显式关闭思考，专用端点返回正常，未提供推理 token 计数。启动器和素材只在本机。
 - 雪屋提前准备下一段文字与本地音频。两个短场各测四次衔接，Web Audio 平均段间空隙从 3.60 秒降到 0.24 秒。真实 C4 及讲解三问通过，348 项回归通过。最终版未做新一轮完整十分钟真人试听。
-- [AVA-15](docs/tasks/ava-15-cabin-receive.md) 的跨机接收仍等待 review/ava-15-window 回执。C4 使用既有录播，新口型推理等待单独窗口。现有保活有时限，平台是否实际回收尚未验证。
 
-## AVA-19 接收候选与云端盘点
+## AVA-23 雪屋备片候选
 
-- Mac 本地 .worktrees/ava-19 分支 feat/ava-19-cabin-stream 基于 231f21b。见 [操作与复验](docs/tasks/ava-19-cabin-stream.md)。仅本地候选，未推送、未替换 8122。显式启用后按本地音频时钟播放短句无声画面，缺帧继续商品展示。359 项回归及 Chrome 回环色帧验收通过。
-- ops/cloud-tasks 已更新至 5d5b38d。云端当前只执行 AVA-19-INV 盘点，等待 review/ava-19-inventory 回传。先核对服务复用、受限转发与资源条件，再决定联调。尚未验证真实新口型或跨机延迟。
+- Mac 本地 .worktrees/ava-23 的 feat/ava-23-cabin-buffer 以 f083581 为基线。见 [AVA-23 操作与核验](docs/tasks/ava-23-cabin-buffer.md)。功能代码仅本地，保留 8122。独立 8124 入口可切换大衣搭配样片和原 C4。文字选项复用原互动版，未另设保活。云端备片需单独配置与启用。
+- AVA-19 后已通过官方私有转发完成 CPU 和五卡短测。真实 Chrome 开场中下一句 60 帧提前约 13.54 秒备好，弹幕回复切回商品与本地语音。五卡已正常退出，转发已关闭。[调度回执](https://github.com/qywMichelle/Openlive/blob/467fbce3685ce9e50659065baeb59c994bdbf3d6/docs/tasks/cloud-current.md)已同步，云端无待执行任务。
+- 本机 366 项测试通过。尚待十分钟真实画面覆盖率和口型质量评估。下一轮先量化同一场景的覆盖与打断延迟。旧 AVA-19 的请求时机和并发规则以 AVA-23 为准。
 
 ## 早期集成基线
 

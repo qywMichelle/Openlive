@@ -40,6 +40,7 @@ def create_app(
     cabin_model=None,
     c4_source=None,
     frame_port=None,
+    coat_source=None,
 ):
     # Keep the original positional QS/offline entry point for existing launchers.
     if endpoint is not None or key is not None:
@@ -72,6 +73,24 @@ def create_app(
         app.state.cabin_frames = bridge
         app.post("/api/cabin/frames/{key}")(bridge.take)
         media["cabinFrames"] = True
+    if cabin and coat_source:
+        try:
+            coat = cabin_media.load_coat(coat_source)
+        except (OSError, ValueError):
+            media["coat"] = False
+        else:
+            media["coat"] = True
+
+            @app.get("/cabin-coat.mp4")
+            async def outfit(request: Request):
+                if request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+                    raise HTTPException(403)
+                return Response(
+                    coat,
+                    media_type="video/mp4",
+                    headers={"Cross-Origin-Resource-Policy": "same-origin"},
+                )
+
     if cabin and c4_source:
         try:
             movie = cabin_media.load_c4(c4_source)
@@ -304,7 +323,10 @@ def main(argv=None):
         type=int,
         help="Opt in to an approved OLV1 loopback forward for synthesized cabin audio",
     )
+    parser.add_argument("--cabin-coat", type=Path, help="Local verified AVA-22 coat introduction")
     args = parser.parse_args(argv)
+    if args.cabin_coat and not args.cabin:
+        parser.error("--cabin-coat requires --cabin")
     if args.qs_keepalive and not args.cabin_qs:
         parser.error("--qs-keepalive requires --cabin-qs")
     if args.cabin_c4 and not (args.cabin and os.environ.get("OPENLIVE_C4_SOURCE")):
@@ -350,6 +372,7 @@ def main(argv=None):
         cabin=args.cabin,
         cabin_model=warm or cabin_model,
         frame_port=args.cabin_frame_port,
+        coat_source=args.cabin_coat,
         c4_source=os.environ.get("OPENLIVE_C4_SOURCE") if args.cabin_c4 else None,
         address=f"{HOST}:{port}",
     )

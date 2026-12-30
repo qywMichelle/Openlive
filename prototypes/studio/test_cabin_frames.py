@@ -4,9 +4,12 @@ import asyncio
 import json
 import unittest
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import cabin_frames as frames
+import cabin_media
 import local
 import speech
 from fastapi.testclient import TestClient
@@ -51,6 +54,26 @@ class FrameAccess(unittest.TestCase):
                     with patch("asyncio.open_connection", side_effect=ConnectionRefusedError):
                         self.assertEqual(client.post(route).content, b"")
                     self.assertEqual(client.post(route).status_code, 404)
+
+    def test_local_coat_requires_matching_digest_and_same_origin(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.mp4"
+            path.write_bytes(b"sample")
+            app = local.create_app(cabin=True, coat_source=path)
+            with TestClient(app, base_url=ORIGIN) as client:
+                self.assertFalse(client.get("/api/brain").json()["coat"])
+                self.assertEqual(client.get("/cabin-coat.mp4").status_code, 404)
+            with patch.object(cabin_media, "COAT_SHA256", sha256(b"sample").hexdigest()):
+                app = local.create_app(cabin=True, coat_source=path)
+            with TestClient(app, base_url=ORIGIN) as client:
+                self.assertTrue(client.get("/api/brain").json()["coat"])
+                self.assertEqual(client.get("/cabin-coat.mp4").content, b"sample")
+                self.assertEqual(
+                    client.get(
+                        "/cabin-coat.mp4", headers={"sec-fetch-site": "cross-site"}
+                    ).status_code,
+                    403,
+                )
 
     def test_limits_and_expiration(self):
         bridge = frames.CabinFrames(1234)
@@ -104,8 +127,20 @@ class FrameWire(unittest.IsolatedAsyncioTestCase):
     async def test_overload_after_response_creation_does_not_queue(self):
         bridge = frames.CabinFrames(1234)
         response = await bridge.take(bridge.issue(b"ab", 24000))
-        async with bridge.slots, bridge.slots, bridge.slots, asyncio.timeout(1):
+        async with asyncio.timeout(1), bridge.slots:
             self.assertEqual([data async for data in response.body_iterator], [])
+
+    async def test_prepare_only_extends_receiver_drain(self):
+        bridge = frames.CabinFrames(1234)
+        for prepare, seconds in [(True, 32), (False, 12)]:
+            key = bridge.issue(b"ab", 24000, prepare=prepare)
+            response = await bridge.take(key)
+            with (
+                patch("asyncio.timeout", wraps=asyncio.timeout) as timeout,
+                patch("asyncio.open_connection", side_effect=ConnectionRefusedError),
+            ):
+                self.assertEqual([data async for data in response.body_iterator], [])
+                timeout.assert_called_once_with(seconds)
 
     async def test_echo_count_and_cancel(self):
         self.assertEqual(await self.run_stream(PACKET * 3), [PACKET, PACKET])
