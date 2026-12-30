@@ -3,6 +3,7 @@ import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
 import { mountAvatar } from '../studio/avatar.js'
 import { cabinHost, hostShot } from './host.mjs'
+import { cabinFrames } from './frames.mjs'
 import { installDetails } from './details.mjs'
 import { c4Text, c4Cues } from './c4.mjs'
 import { bindTakes, installTakes } from './takes.mjs'
@@ -30,8 +31,19 @@ const single = c4 && {
 }
 const movie = (c4 || hostMode) && document.createElement('video')
 let introAvailable = false
-function prepareIntro(enabled) {
+const frameButton = document.createElement('button')
+frameButton.hidden = true
+frameButton.textContent = '云端画面'
+frameButton.title = '开播前启用，将合成语音发送到已授权的画面服务'
+frameButton.setAttribute('aria-pressed','false')
+frameButton.onclick = () => frameButton.setAttribute('aria-pressed',String(!framesOn()))
+function framesOn() { return frameButton.getAttribute('aria-pressed') === 'true' }
+function prepareIntro(enabled, frames) {
   if (!hostMode) return
+  if (frames === true) {
+    controls.prepend(frameButton)
+    frameButton.hidden = active?.scene !== hostMode
+  }
   introAvailable = enabled === true
   if (introAvailable && !movie.src) movie.src = './cabin-c4.mp4'
 }
@@ -46,6 +58,10 @@ if (movie) {
 }
 function bind(voice, selected, plan) {
   if (selected === hostMode) {
+    if (frameButton.isConnected && framesOn()) {
+      voice.frames = cabinFrames
+      voice.allowFrames = () => active?.scene === hostMode && !active.manual
+    }
     if (!introAvailable || movie.error || movie.readyState < 1) return voice
     plan.intro = c4Text
     const opening = { chapters:['雪屋开场'], script:[c4Text] }
@@ -137,8 +153,20 @@ function select(value) {
   shot = null
   for (const b of buttons) b.setAttribute('aria-pressed',String(b.dataset.shot===lock))
 }
+// The main Studio loop updates controls at 80 ms intervals. Only redraw the
+// presenter between ticks, and stop polling when the track or shot changes.
+let animation, paintedFace
+function followFrames() {
+  animation = null
+  const track = active?.current?.track
+  if (!track?.frames || active.manual || lock !== 'auto' || active.phase !== 'live') return
+  const face = track.frame
+  if (face !== paintedFace) paint()
+  if (!animation) animation = requestAnimationFrame(followFrames)
+}
 function paint() {
   if (!active || !ready) return
+  frameButton.disabled = !['ready','ended'].includes(active.phase)
   const track = active.current?.track
   const video = track?.video && !track.stopped ? track.video : null
   const preview = active.scene === single && active.phase === 'ready' &&
@@ -150,7 +178,12 @@ function paint() {
   const narrating = active.scene === hostMode && speaking && !recorded
   const withDetails = details?.(active.scene === single || active.scene === hostMode,
     automatic && video === movie ? video : null, photos, narrating ? active : null, automatic)
-  stage.classList.toggle('recording',recorded)
+  const face = narrating && automatic && track?.frame
+  paintedFace = face
+  if (automatic && narrating && track?.frames && active.phase === 'live' && !animation) {
+    animation = requestAnimationFrame(followFrames)
+  }
+  stage.classList.toggle('recording',recorded || !!face)
   const t = active.time / 1000
   const next = active.scene === hostMode && lock === 'auto'
     ? hostShot(active.current,active.subtitle,withDetails && narrating)
@@ -163,12 +196,17 @@ function paint() {
   }
   const label = shot === 'model' && !view ? '3D 不可用 · 商品原图' : labels[shot]
   const sound = recorded ? ' · 视频原声' : !active.current ? '' : track ? ' · 合成旁白' : ' · 仅字幕'
-  const description = active.scene === single && track?.replaced ? '视频无法播放 · 已切换旁白'
+  const description = face ? '云端画面 · 本地语音'
+    : active.scene === single && track?.replaced ? '视频无法播放 · 已切换旁白'
     : preview ? 'C4 · 32.4 秒 · 八句口播'
     : recorded && lock === 'auto' ? (active.scene === hostMode ? '云端 C4 录播 · 原声' : '本地口播视频 · 原声') : label + sound
   if (status.textContent !== description) {
     status.textContent = description
     canvas.setAttribute('aria-label',description)
+  }
+  if (face) {
+    const width = face.height * canvas.width / canvas.height
+    return screen.drawImage(face,(face.width-width)/2,0,width,face.height,0,0,canvas.width,canvas.height)
   }
   if (preview) return screen.drawImage(movie,0,0,canvas.width,canvas.height)
   if (recorded && lock === 'auto') return
@@ -189,6 +227,7 @@ function update(sim) {
   if (!sim.scene.cabin && !active) return
   active = sim.scene.cabin ? sim : null
   details?.(sim.scene === single,null,photos)
+  frameButton.hidden = sim.scene !== hostMode
   host.hidden = sim.scene === single
   if (sim.scene === single && sim.phase === 'ready' && movie.currentTime) movie.currentTime = 0
   canvas.hidden = controls.hidden = !active

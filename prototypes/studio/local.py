@@ -8,6 +8,7 @@ from http.client import HTTPException as ProtocolError
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
+import cabin_frames
 import cabin_host
 import cabin_media
 import llm
@@ -38,6 +39,7 @@ def create_app(
     cabin=False,
     cabin_model=None,
     c4_source=None,
+    frame_port=None,
 ):
     # Keep the original positional QS/offline entry point for existing launchers.
     if endpoint is not None or key is not None:
@@ -63,6 +65,13 @@ def create_app(
         return response
 
     media = {}
+    if frame_port is not None:
+        if not cabin or not voice or voice.name != "kokoro" or address == f"{HOST}:{frame_port}":
+            raise ValueError("Frame forwarding requires a separate cabin port and Kokoro")
+        bridge = cabin_frames.CabinFrames(frame_port)
+        app.state.cabin_frames = bridge
+        app.post("/api/cabin/frames/{key}")(bridge.take)
+        media["cabinFrames"] = True
     if cabin and c4_source:
         try:
             movie = cabin_media.load_c4(c4_source)
@@ -290,6 +299,11 @@ def main(argv=None):
         action="store_true",
         help="Verify the approved opening from OPENLIVE_C4_SOURCE",
     )
+    parser.add_argument(
+        "--cabin-frame-port",
+        type=int,
+        help="Opt in to an approved OLV1 loopback forward for synthesized cabin audio",
+    )
     args = parser.parse_args(argv)
     if args.qs_keepalive and not args.cabin_qs:
         parser.error("--qs-keepalive requires --cabin-qs")
@@ -303,6 +317,13 @@ def main(argv=None):
         if args.port is not None
         else (8116 if args.cabin else 8113 if args.voice else PORT)
     )
+    if args.cabin_frame_port is not None and (
+        not args.cabin
+        or args.voice != "kokoro"
+        or args.cabin_frame_port == port
+        or not 1 <= args.cabin_frame_port <= 65535
+    ):
+        parser.error("Use a separate authorized --cabin-frame-port with --cabin --voice kokoro")
     if not 1 <= port <= 65535:
         parser.error("Invalid loopback port")
     try:
@@ -328,6 +349,7 @@ def main(argv=None):
         voice=voice,
         cabin=args.cabin,
         cabin_model=warm or cabin_model,
+        frame_port=args.cabin_frame_port,
         c4_source=os.environ.get("OPENLIVE_C4_SOURCE") if args.cabin_c4 else None,
         address=f"{HOST}:{port}",
     )

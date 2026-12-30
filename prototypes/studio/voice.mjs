@@ -77,6 +77,7 @@ class SpeechTrack {
   constructor(output, text, silent = false) {
     this.silent = silent
     this.output = output
+    this.frames = output.short && output.allowFrames?.() !== false ? output.frames : null
     this.controller = new AbortController()
     this.sources = new Set()
     this.parts = []
@@ -88,6 +89,7 @@ class SpeechTrack {
     const signal = this.controller.signal
     const res = this.output.clips ? new Response(this.output.clips[text]) : await fetch('./api/speech', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio',
+        ...(this.frames ? {'X-OpenLive-Frames':'1'} : {}),
         ...(this.output.short ? {'X-OpenLive-Cadence':'cabin'} : {}) },
       body: JSON.stringify({ text }), signal: AbortSignal.any([signal, AbortSignal.timeout(180000)])
     })
@@ -113,7 +115,7 @@ class SpeechTrack {
     if (!signal.aborted) throw Error('Truncated speech')
   }
 
-  schedule({ rate, pcm, start: offset, end }) {
+  schedule({ rate, pcm, start: offset, end, frame_id }) {
     const last = this.parts.at(-1)
     const from = last?.end || 0
     if (offset !== from || !Number.isInteger(end) || end <= from || end > this.length ||
@@ -127,9 +129,22 @@ class SpeechTrack {
       const value = raw.charCodeAt(2*i) | (raw.charCodeAt(2*i+1) << 8)
       samples[i] = (value << 16 >> 16) / 32768
     }
-    const part = {from,end,buffer}
+    const part = {from,end,buffer,frame_id}
     this.parts.push(part)
     if (!this.silent) this.start(part,last)
+    if (this.parts.length <= (this.silent ? 1 : 2)) this.prepareFrames(part)
+  }
+
+  prepareFrames(part) {
+    if (!part?.frame_id || !this.frames || part.buffer.sampleRate !== 24000) return
+    const id = part.frame_id
+    part.frame_id = null
+    part.visual = this.frames(id,part.buffer.length)
+  }
+
+  releaseFrames(part) {
+    part.visual?.close()
+    part.visual = null
   }
 
   activate() {
@@ -162,13 +177,30 @@ class SpeechTrack {
         this.parts.at(-1)?.end === this.length) return
     this.controller.abort()
     this.yieldAt = active?.until ?? now
-    for (const part of this.parts) if (part.start > now) part.source.stop()
+    for (const part of this.parts) if (part.start > now) {
+      part.source.stop()
+      this.releaseFrames(part)
+    }
     this.parts = this.parts.filter(part => part.start <= now)
+  }
+
+  get frame() {
+    if (this.stoppedAt != null || this.silent) return null
+    const now = this.output.context.currentTime
+    const part = this.parts.find(p => p.start <= now && now < p.until)
+    return part?.visual?.frame(now - part.start)
   }
 
   progress() {
     const now = this.stoppedAt ?? this.output.context.currentTime
     const part = this.parts.find(p => p.until > now)
+    if (this.frames && this.stoppedAt == null) {
+      for (const p of this.parts) if (p.visual && p.until <= now) this.releaseFrames(p)
+      if (part) {
+        this.prepareFrames(part)
+        this.prepareFrames(this.parts[this.parts.indexOf(part)+1])
+      }
+    }
     const played = part ? part.from : this.parts.at(-1)?.end || 0
     let visible = played
     if (part && now >= part.start) {
@@ -196,5 +228,6 @@ class SpeechTrack {
       source.disconnect()
     }
     this.sources.clear()
+    for (const part of this.parts) this.releaseFrames(part)
   }
 }

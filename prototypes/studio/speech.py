@@ -1,5 +1,6 @@
 """Local single-user TTS. Only synthesize accepted speech, one sentence at a time."""
 
+import asyncio
 import base64
 import json
 import re
@@ -90,7 +91,7 @@ class Speech:
         self.synthesize = synthesize
         self.lock = threading.Lock()
 
-    def stream(self, text, *, short=False):
+    def stream(self, text, *, short=False, issue=None):
         import numpy as np
 
         try:
@@ -112,6 +113,10 @@ class Speech:
                     "rate": rate,
                     "pcm": base64.b64encode(pcm).decode(),
                 }
+                if issue:
+                    key = issue(pcm, rate)
+                    if key:
+                        item["frame_id"] = key
                 yield json.dumps(item) + "\n"
             yield '{"done":true}\n'
         except (RuntimeError, ValueError, TypeError, IndexError, OSError):
@@ -138,4 +143,17 @@ class Speech:
         ):
             raise HTTPException(422)
         short = self.name == "kokoro" and request.headers.get("x-openlive-cadence") == "cabin"
-        return StreamingResponse(self.stream(line, short=short), media_type="application/x-ndjson")
+        bridge = getattr(request.app.state, "cabin_frames", None) if short else None
+        register = None
+        if bridge and request.headers.get("x-openlive-frames") == "1":
+            loop = asyncio.get_running_loop()
+
+            def register(pcm, rate):
+                key = bridge.issue(pcm, rate)
+                if key:
+                    loop.call_soon_threadsafe(loop.call_later, 15, bridge.expire, key)
+                return key
+
+        return StreamingResponse(
+            self.stream(line, short=short, issue=register), media_type="application/x-ndjson"
+        )

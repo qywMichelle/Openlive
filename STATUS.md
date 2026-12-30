@@ -1,10 +1,15 @@
 # OpenLive v0.9 · 雪屋连续口播
 
-2026-12-30。本机 .worktrees/ava-18，分支 feat/ava-18-cabin-flow，基于 baeb87a。见 [AVA-18 连续口播与验收](docs/tasks/ava-18-cabin-flow.md)、[AVA-17 断点续播](docs/tasks/ava-17-cabin-resume.md)、[AVA-16 讲解记忆](docs/tasks/ava-16-cabin-details.md)。未推送或合并 main。
+2026-12-30。当前日常试播使用 .worktrees/ava-18，分支 feat/ava-18-cabin-flow，基于 baeb87a。见 [AVA-18 连续口播与验收](docs/tasks/ava-18-cabin-flow.md)、[AVA-17 断点续播](docs/tasks/ava-17-cabin-resume.md)、[AVA-16 讲解记忆](docs/tasks/ava-16-cabin-details.md)。未推送或合并 main。
 
 - Mac 互动版入口已更新为 8122。旧 8120 保留但停用其保活。QS DeepSeek 请求已显式关闭思考，专用端点返回正常，未提供推理 token 计数。启动器和素材只在本机。
 - 雪屋提前准备下一段文字与本地音频。两个短场各测四次衔接，Web Audio 平均段间空隙从 3.60 秒降到 0.24 秒。真实 C4 及讲解三问通过，348 项回归通过。最终版未做新一轮完整十分钟真人试听。
 - [AVA-15](docs/tasks/ava-15-cabin-receive.md) 的跨机接收仍等待 review/ava-15-window 回执。C4 使用既有录播，新口型推理等待单独窗口。现有保活有时限，平台是否实际回收尚未验证。
+
+## AVA-19 接收候选与云端盘点
+
+- Mac 本地 .worktrees/ava-19 分支 feat/ava-19-cabin-stream 基于 231f21b。见 [操作与复验](docs/tasks/ava-19-cabin-stream.md)。仅本地候选，未推送、未替换 8122。显式启用后按本地音频时钟播放短句无声画面，缺帧继续商品展示。359 项回归及 Chrome 回环色帧验收通过。
+- ops/cloud-tasks 已更新至 5d5b38d。云端当前只执行 AVA-19-INV 盘点，等待 review/ava-19-inventory 回传。先核对服务复用、受限转发与资源条件，再决定联调。尚未验证真实新口型或跨机延迟。
 
 ## 早期集成基线
 

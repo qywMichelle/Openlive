@@ -160,7 +160,7 @@ test('natural handoff drains just the current phrase and drops queued audio befo
     async resume() {}
     async close() {}
     createAnalyser() { return { connect() {} } }
-    createBuffer() { return { duration:1, getChannelData:()=>new Float32Array(2) } }
+    createBuffer() { return { sampleRate:24000, length:2, duration:1, getChannelData:()=>new Float32Array(2) } }
     createBufferSource() {
       const node = {start(){},connect(){},disconnect(){},stop(){this.stopped=true}}
       sources.push(node)
@@ -170,7 +170,7 @@ test('natural handoff drains just the current phrase and drops queued audio befo
   const prior = global.AudioContext
   global.AudioContext = Context
   t.after(()=>{global.AudioContext=prior})
-  const stream = [0,2,4].map(start=>JSON.stringify({start,end:start+2,rate:24000,pcm:'AQACAA=='}))
+  const stream = [0,2,4].map(start=>JSON.stringify({start,end:start+2,rate:24000,pcm:'AQACAA==',frame_id:String(start)}))
     .join('\n') + '\n{"done":true}\n'
   t.mock.method(global,'fetch',async (_,options)=>{
     assert.equal(options.headers['X-OpenLive-Cadence'],'cabin')
@@ -178,16 +178,22 @@ test('natural handoff drains just the current phrase and drops queued audio befo
   })
   const output = new VoiceOutput(null,true)
   t.after(()=>output.dispose())
+  const released = []
+  output.frames = id => ({frame:time=>[id,time],close:()=>released.push(id)})
   const turn = output.play('甲乙丙丁戊己')
   await new Promise(resolve=>setImmediate(resolve))
   output.context.currentTime=.5
+  assert.deepEqual(turn.frame,['0',.48])
   turn.yieldAtBoundary()
+  assert.deepEqual(released,['2'])
   assert.equal(sources.length,3)
   assert(!sources[0].stopped)
   assert(sources[1].stopped && sources[2].stopped)
   assert.equal(turn.progress().interrupted,false)
   output.context.currentTime=1.1
   assert.equal(turn.progress().played,2)
+  assert.deepEqual(released,['2','0'])
+  assert(!turn.frame)
   assert.equal(turn.progress().interrupted,true)
   assert.equal(turn.progress().done,false)
   turn.stop()
@@ -242,6 +248,11 @@ test('silent cabin buffers start only on matching playback and never outlive can
   await next()
   assert(requests[2].signal.aborted)
   assert.equal(starts.length,2)
+  output.frames=()=>assert.fail('manual audio must remain local')
+  output.allowFrames=()=>false
+  output.play('人工')
+  await next()
+  assert.equal(requests.at(-1).headers['X-OpenLive-Frames'],undefined)
   output.prepare('第四')
   output.dispose()
   assert(requests.at(-1).signal.aborted)
