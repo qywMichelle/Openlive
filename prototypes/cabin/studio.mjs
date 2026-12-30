@@ -145,11 +145,15 @@ function paint() {
     lock === 'auto' && movie.readyState >= 2
   const recorded = !!video || preview
   if (video) video.hidden = lock !== 'auto'
-  details?.(active.scene === single || (active.scene === hostMode && !!video), lock === 'auto' && video === movie ? video : null, photos)
+  const speaking = !active.manual && ['live','paused'].includes(active.phase)
+  const automatic = lock === 'auto' && speaking
+  const narrating = active.scene === hostMode && speaking && !recorded
+  const withDetails = details?.(active.scene === single || active.scene === hostMode,
+    automatic && video === movie ? video : null, photos, narrating ? active : null, automatic)
   stage.classList.toggle('recording',recorded)
   const t = active.time / 1000
   const next = active.scene === hostMode && lock === 'auto'
-    ? hostShot(active.current,active.subtitle)
+    ? hostShot(active.current,active.subtitle,withDetails && narrating)
     : camera(active.scene, active.current, active.subtitle, lock)
   if (shot !== next || recorded !== (canvas.dataset.recorded === '1')) {
     canvas.dataset.recorded = recorded ? '1' : '0'

@@ -395,6 +395,10 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   border:clamp(1px,.28cqw,4px) solid #fff9ef; border-radius:clamp(7px,1.6cqw,22px);
   background:#fff9ef; color:#47241b; box-shadow:0 5px 22px #210c034d;
 }
+/* Leave the presenter on the right unobscured during unscripted speech. */
+#stage.snow.hosted:not(.recording) #c4Detail {
+  left:calc(50% - min(46.5cqw,82.667cqh));
+}
 #c4Detail canvas { width:100%; display:block }
 #c4Detail figcaption {
   display:flex; align-items:center; justify-content:center; gap:.55em;

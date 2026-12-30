@@ -423,8 +423,9 @@ class AgentSimulation extends BaseSimulation {
       if (turn.draft) {
         const line = await this.decide(turn.draft.brief,turn.controller.signal)
         const speech = turn.draft.calls.find(c=>c.name==='speak')
-        if (validText(line?.text,180) && (speech.reply_to.length || !repetition(line.text,this.covered))) {
-          speech.text = line.text
+        if (this.request === turn && validText(line?.text,180)) {
+          speech.text = speech.reply_to.length ? line.text
+            : this.host.chooseLine(line.text,speech.text,repetition(line.text,[...this.covered,...this.host.recent]))
           decision = turn.draft
         }
       } else decision = await this.decide(input, turn.controller.signal)
@@ -807,7 +808,10 @@ class AgentSimulation extends BaseSimulation {
     const turn = this.current
     if (turn) {
       const entry = super.finish(reason)
-      if (!this.manual) this.host?.heard(turn,entry.spoken)
+      if (!this.manual && this.host) {
+        this.host.heard(turn,entry.spoken)
+        this.memory = this.host.memory
+      }
       if (this.host && !this.manual && !completed && turn.step &&
           (reason === '自然插话' || this.host.pending || turn.step === '雪屋开场')) {
         this.host.defer(turn,entry.spoken)

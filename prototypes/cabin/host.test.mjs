@@ -223,3 +223,86 @@ test('an opening fallback delegates a pending interruption and resumes only rema
   sim.host.defer({track,step:'雪屋开场',letters:[...'看格纹。看流苏。']},'看格纹。')
   assert.equal(sim.host.intro,'看流苏。')
 })
+
+test('same model reply after a question uses new local facts without retries or parking', async()=>{
+  const line = '看这条围巾搭配这件大衣的效果。'
+  const sim = room(async()=>({text:line}))
+  sim.send('访客','这条围巾搭大衣？')
+  for(let n=0;n<80;n++) {
+    sim.tick(500)
+    await Promise.resolve()
+  }
+  assert.equal(sim.metrics.answered,1)
+  assert(!sim.host.recent.includes(line))
+  assert(sim.host.recent.length >= 2)
+  assert(!sim.failed && !sim.standby)
+  assert.equal(sim.metrics.errors,0)
+})
+
+test('feature memory ignores unplayed suffixes and starts empty for a fresh room',()=>{
+  const sim=room()
+  sim.current.letters=[...'先看流苏，再找小标签和红线。']
+  sim.tick(710)
+  sim.takeover()
+  assert.deepEqual(sim.host.points.cooling(0),['流苏'])
+  assert.equal(sim.host.points.used.size,0)
+  assert.match(sim.memory,/流苏/)
+  assert.doesNotMatch(sim.memory,/红线|标签/)
+  const fresh=room()
+  assert.equal(fresh.host.points.last.size,0)
+  assert(!fresh.memory)
+})
+
+test('model variations on a recent accent yield to a different angle, except direct answers', async()=>{
+  const requests=[]
+  const sim=room(async data=>{
+    requests.push(data)
+    return {text:data.question ? '这根红线就在格子交叉处。' :
+      requests.length===1 ? '深灰外套上露出细红线很醒目。' : '把红色的细条纹翻出来，给深色衣服提亮。'}
+  })
+  await Promise.resolve()
+  sim.tick(13000)
+  await Promise.resolve()
+  assert.match(requests[1].detail,/刚讲过.*红线/)
+  assert.equal(requests[1].previous.length,1)
+  assert(!sim.current.letters.join('').includes('红色'))
+  assert.equal(sim.host.alternatives,1)
+  sim.send('访客','红线在哪里？')
+  sim.finish('打断')
+  sim.tick(1100)
+  await Promise.resolve()
+  assert(sim.current.isReply)
+  assert.match(sim.current.letters.join(''),/红线/)
+  assert.equal(requests.length,3)
+  assert.equal(sim.metrics.errors,0)
+})
+
+test('all local angles stay unique across the full programme',()=>{
+  const sim=room()
+  sim.tick(605000)
+  assert.equal(sim.host.points.used.size,48)
+  assert.equal(sim.host.recent.filter(line=>line.includes('红线')).length,1)
+  assert.equal(sim.host.recent.filter(line=>line.includes('照镜子时往后退一步')).length,1)
+})
+
+test('a recycled ending is caught even when a different opening and the same topic are appropriate',()=>{
+  const host=cabinHost(snowScene([])).makeHost('先看流苏')
+  host.propose({goal:'先看流苏',time:0,messages:[],plan:[]})
+  host.recent.push('这样能让穗子整束垂在衣摆外，别卷起来。')
+  const fresh='把流苏摊开，看看深色线条和下方的关系。'
+  const rerun='试戴时注意衣服的长度，让穗子整束垂在衣摆外。'
+  assert.equal(host.chooseLine(rerun,fresh,false),fresh)
+  assert.equal(host.chooseLine('流苏分开看，有几缕深色。',fresh,false),'流苏分开看，有几缕深色。')
+})
+
+test('offline commentary keeps enough breathing room without long gaps',()=>{
+  const sim=room()
+  let silence=0, longest=0
+  for(let ms=0;ms<600000;ms+=50){
+    sim.tick(50)
+    silence=sim.current ? 0 : silence+50
+    longest=Math.max(longest,silence)
+  }
+  assert(longest<=5000)
+  assert.equal(sim.host.recent.length,48)
+})
