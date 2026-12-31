@@ -1,20 +1,13 @@
 # OpenLive v0.9 · 照片数字人
 
-2026-12-31。Mac 8136 使用 .worktrees/studio-08，分支 feat/studio-08-photo-video，基于 b44db07。仅本地，未推送或合入主线。
+2026-12-31。Mac 8136 使用 .worktrees/studio-08，分支 feat/studio-08-photo-video，功能提交 e0d5d18，基于 b44db07。GitHub 交接使用同名功能分支，未合入 main。私有启动器和运行资产仅保存在原环境。
 
 - [8136 快速开播](http://127.0.0.1:8136/?program=coffee&setup=1)，本机「启动OpenLive-云端开播.command」。选授权成年主播、背景和商品，按次勾选云端数字人，五卡预生成后自动试播。未勾选保持本地。临时回复走静态照片和本地语音。见[使用说明](prototypes/studio/README.md)和[验收记录](docs/tasks/studio-08-photo-video.md)。
 - 依赖当前 QS 私有 SSH 配置、AVA-19 及云端私有脚本目录。实例停止或机型变更需重新核实环境。无常驻 GPU 服务。脚本、照片、媒体和模型均未公开。后续重点是缩短冷启动、减少连续片段切换感，增加不同授权素材的效果评测。
 
-## STUDIO-07 · 快速开播
+**接手优先核对静态画面反馈。** 最近一次排查中 Mac 和 QS 可达，未能查看用户当时的页面，原因尚未确认。改动素材或选品后需重新勾选，按钮显示「生成并试播」才会提交任务。排查顺序和运行依赖见[交接说明](docs/tasks/studio-08-photo-video.md#接手顺序)。
 
-2026-12-31。Mac 8135 使用 .worktrees/studio-07，分支 feat/studio-07-quickstart，基于 a5c9f66。仅本地，未推送或合入主线。
-
-- [8135 快速开播](http://127.0.0.1:8135/?program=coffee&setup=1)，本机「启动OpenLive-快速开播.command」。[验收记录](docs/tasks/studio-07-quickstart.md)。照片静态抠像或 VRM 主播，内置或自选背景，单品图片与卖点，支持弹幕和商品特写。只在本机试播。
-- 新 QS 已在另一个限时窗口完成授权雪屋五卡验证和 Mac 实播，窗口已过期。未推广到任意人物或产品。照片预生成进度见 STUDIO-08。
-
-## STUDIO-06 · 节目单数字人
-
-- [8133 试播](http://127.0.0.1:8133/?program=coffee) 与本机「启动OpenLive-节目单数字人.command」。[功能及复验](docs/tasks/studio-06-presenter.md)。VRM 随播放中的声音和商品细节动作，支持人工发言，保留原节目单 v1。8132 原节目库独立保留，先开 8132 再开 8133 可选用原主持模型。
+旧版独立保留。[8135 静态照片](http://127.0.0.1:8135/?program=coffee&setup=1) 见 [STUDIO-07](docs/tasks/studio-07-quickstart.md)，[8133 节目单数字人](http://127.0.0.1:8133/?program=coffee) 见 [STUDIO-06](docs/tasks/studio-06-presenter.md)。
 
 ## STUDIO-05 · 新节目入口
 

@@ -28,3 +28,23 @@
 - Chrome 验证自动开播、暂停、弹幕「怎么围？」与恢复。用已回传批次复验，回答并过渡后从首段第 2.927 秒「先看配色」接回，在同一页结束后重新开播未产生第二次生成请求。另验本机自选背景、商品图与卖点、切场景、取消和模拟 503 后静态试播。未接入真实平台推流。
 - 仅在这一位主播和布景上做真实 GPU 检查。新讲解段从同一张图开始，手势、面部和衣物可能出现变化，切回静态照片可看出姿势差异。数字人样片只含讲解与原音，字幕和商品图层仅在 Studio 出现。验收媒体保存在 Mac 私有目录，未加入 Git。
 - 已回传批次在 Chrome 连续试播观察到全部 5 段动态讲解及配色、流苏两次商品特写。排除寻址中和首 250 毫秒，视频播放时间与音频时钟的绝对差 P95 约 79 毫秒。该数值仅反映播放器时钟差，不衡量嘴型准确度。讲稿结束后直播间仍可接收弹幕。
+
+## 接手顺序
+
+功能提交 `e0d5d18f6dcc41f76ef09591e79fe240ae3ab9bd`，分支 `feat/studio-08-photo-video`。先在 `OpenLive/.worktrees/studio-08` 读 AGENTS.md 和 STATUS.md，再核对 `git status -sb` 与 `git log -5 --oneline`。主检出的状态文档仍对应旧版。不要从 main 直接恢复本次试播。
+
+1. **最近一次反馈尚未定位。** Owner 看到静态照片。12 月 31 日 15:57 北京时间只读检查中，8136 报告 programVideo 和 programVision 均开启、Kokoro 可用，QS SSH 可达，渲染器和权重目录存在，八卡空闲，没有运行中的批次。未读取到 Owner 当时的页面，也未重发其照片。空闲可能代表尚未发起、已完成或已结束，不能据此判断上次请求成功与否。
+2. **先核对触发条件。** 看 `prototypes/studio/quickstart.js` 的 refresh、cancel 和 apply。更换素材、调整大小、选品或编辑卖点会清除授权。全部设置完成后再勾选，核对按钮为「生成并试播」。「只载入」和「立即试播」均不会生成。建议下轮先明确提示授权重置、生成状态和静态原因，保留按次同意。
+3. **再分辨请求与播放。** 仅检查浏览器 POST /api/program/video 的状态码、耗时以及成功时 clips 数量，不导出含照片或音频的请求数据。409 表示本机已有任务，422 需检查素材或讲稿，503 需核查语音、SSH 和 GPU，504 表示超时。成功后检查讲解期是否出现「数字人 · 已生成 N 段」。看 `voice.mjs` 的 programClip 及 `quickstart.js` 的 sync。问答、过渡、超限段、未匹配的改写和讲稿播完后的等待阶段都可能显示静态照片。重播同一页面时不需要新请求。
+4. **保留运行依赖。** 当前 Mac 私有启动器引用 sync-03 的 Studio 虚拟环境、studio-06 的私有 SSH 配置和 studio-08 的本机构建产物。切勿清理这些工作区。云端重建后由云端 Agent 核对基础环境、空闲设备和私有目录，Mac Agent 更新本机连接并复验。下一阶段连续生成与常驻资源安排由 Owner 决定，本次未安排后台生成。
+
+### 本地离线回归命令
+
+从 studio-08 根目录执行。以下命令不调用云端模型。
+
+```sh
+make check
+node --test prototypes/cabin/*.test.mjs
+(cd prototypes/studio && node --test *.test.js)
+(cd prototypes/studio && ../../../sync-03/prototypes/studio/.venv/bin/python -B -m unittest discover -q)
+```
