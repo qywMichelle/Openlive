@@ -16,6 +16,7 @@ import cabin_media
 import cabin_motion
 import llm
 import program_host
+import program_video
 import qs_idle
 import research
 import speech
@@ -60,6 +61,7 @@ def create_app(
     cabin_model=None,
     program_model=None,
     local_vision=False,
+    program_renderer=None,
     c4_source=None,
     frame_port=None,
     coat_source=None,
@@ -89,6 +91,9 @@ def create_app(
         return response
 
     media = {}
+    if program_renderer is not None:
+        program_video.register(app, voice, program_renderer)
+        media["programVideo"] = True
     if local_vision:
         vision.register(app)
         media["programVision"] = True
@@ -357,6 +362,11 @@ def main(argv=None):
     )
     parser.add_argument("--models-dir", type=Path, help="Local avatar and speech model directory")
     parser.add_argument("--vision", action="store_true", help="Enable local Mac photo analysis")
+    parser.add_argument(
+        "--program-renderer",
+        type=Path,
+        help="Trusted private photo renderer executable (requires --vision --voice kokoro)",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--cabin-direct",
@@ -399,6 +409,14 @@ def main(argv=None):
         "--cabin-presence", action="store_true", help="Use silent C4 motion with local speech"
     )
     args = parser.parse_args(argv)
+    renderer = None
+    if args.program_renderer:
+        path = args.program_renderer.expanduser().resolve()
+        if not args.vision or args.voice != "kokoro" or args.cabin:
+            parser.error("--program-renderer requires Studio --vision --voice kokoro")
+        if not path.is_file() or not os.access(path, os.X_OK):
+            parser.error("Expected a trusted executable for --program-renderer")
+        renderer = [str(path)]
     if args.vision and not (vision.HELPER.is_file() and os.access(vision.HELPER, os.X_OK)):
         parser.error("Build dist/openlive-vision before enabling --vision")
     if args.cabin_presence and not args.cabin_c4:
@@ -464,6 +482,7 @@ def main(argv=None):
         cabin_model=warm or cabin_model,
         program_model=program_model,
         local_vision=args.vision,
+        program_renderer=renderer,
         frame_port=args.cabin_frame_port,
         coat_source=args.cabin_coat,
         presence=args.cabin_presence,

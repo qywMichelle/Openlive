@@ -432,3 +432,39 @@ test('a frozen output clock fails after four seconds of active buffered time onl
   assert.equal(track.progress(29001).played,0)
   assert(!track.progress(29002).done)
 })
+
+test('prepared narration resumes only on exact clause boundaries and excludes replies',async t=>{
+  const {VoiceOutput}=await import('./voice.mjs')
+  const prior=global.AudioContext
+  global.AudioContext=class {
+    state='running'
+    currentTime=0
+    async resume() {}
+    async close() {}
+    createAnalyser(){return {connect(){}}}
+    createBuffer(_,n,rate){return {duration:n/rate,getChannelData:()=>new Float32Array(n)}}
+    createBufferSource(){return {start(){},stop(){},connect(){},disconnect(){}}}
+  }
+  t.after(()=>{global.AudioContext=prior})
+  const part=(start,end)=>JSON.stringify({start,end,rate:24000,pcm:'AQACAA=='})+'\n'
+  const done='{"done":true}\n'
+  const fetch=t.mock.method(global,'fetch',async()=>new Response(part(0,2)+done))
+  const output=new VoiceOutput(null,true)
+  t.after(()=>output.dispose())
+  const clip={audio:part(0,3)+part(3,5)+done,movie:new Blob(['movie'])}
+  output.programClips=new Map([['第一，看图',clip]])
+  output.prepare('第一，看图')
+  const first=output.play('第一，看图',{step:'讲解'})
+  assert.equal(first.programClip,clip)
+  first.stop()
+  const rest=output.play('看图',{step:'讲解'})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.ok(rest.complete)
+  assert.equal(rest.programClip.offset,2/24000)
+  assert.equal(rest.parts[0].from,0)
+  assert.equal(rest.parts[0].end,2)
+  assert.equal(fetch.mock.callCount(),0)
+  rest.stop()
+  assert.equal(output.play('看图',{isReply:true}).programClip,undefined)
+  assert.equal(fetch.mock.callCount(),1)
+})

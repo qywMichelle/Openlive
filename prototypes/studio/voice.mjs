@@ -78,6 +78,28 @@ export class VoiceOutput {
   }
 }
 
+// Natural interruptions stop on a synthesis boundary. Reuse that exact suffix
+// and its original media clock. Never guess an offset from character counts.
+function programClip(clips,text) {
+  if (!clips) return
+  if (clips.has(text)) return clips.get(text)
+  for (const [line,clip] of clips) {
+    if (!line.endsWith(text)) continue
+    const skip=[...line].length-[...text].length
+    const parts=clip.audio.trim().split('\n').map(JSON.parse)
+    let offset=0
+    for (const [index,part] of parts.entries()) {
+      if (part.done) break
+      if (part.start===skip) {
+        const rest=parts.slice(index).map(p=>JSON.stringify(p.done ? p :
+          {...p,start:p.start-skip,end:p.end-skip}))
+        return {audio:rest.join('\n')+'\n',movie:clip.movie,offset}
+      }
+      offset+=atob(part.pcm).length/(2*part.rate)
+    }
+  }
+}
+
 class SpeechTrack {
   constructor(output, text, silent = false, reply = null) {
     this.silent = silent
@@ -89,6 +111,7 @@ class SpeechTrack {
     this.sources = new Set()
     this.parts = []
     this.length = [...text].length
+    if (!reply) this.programClip = programClip(output.programClips,text)
     this.speak(text,reply).catch(() => this.fail())
   }
 
@@ -108,6 +131,7 @@ class SpeechTrack {
   async read(text,reply,base) {
     const limit = base + [...text].length
     const signal = this.controller.signal
+    if (this.programClip) reply = this.programClip.audio
     const res = reply || this.output.clips ? new Response(reply || this.output.clips[text]) : await fetch('./api/speech', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OpenLive': 'studio',
         ...(this.frames ? {'X-OpenLive-Frames':'prepare'} : {}),

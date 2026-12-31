@@ -134,7 +134,7 @@
           <canvas id="productCanvas" aria-label="云雀 75 三维模型，可左右拖动旋转"></canvas>
           <div class="productInfo"><strong>云雀 75</strong> <span id="shotName"></span> <small>模拟价 ¥269</small></div>
         </div>
-        <div id="quickLayer" hidden><img class="quickSubject" alt="主播照片" hidden></div>
+        <div id="quickLayer" hidden><img class="quickSubject" alt="主播照片" hidden><video id="quickMovie" muted playsinline hidden></video></div>
         <canvas id="avatarCanvas" aria-label="3D 虚拟主播" hidden></canvas>
         <canvas id="snowCanvas" width="1600" height="900" aria-label="圣诞雪屋围巾展示" hidden></canvas>
         <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
@@ -374,11 +374,15 @@
       <div class="quickScript"><strong id="quickTitle"></strong><span id="quickCount"></span>
         <p id="quickLine"></p>
         <details id="quickDetails"><summary>查看全部讲稿和问答</summary><div id="quickCopy"></div></details></div>
-      <p>仅在这台 Mac 上合成与试播。请使用已获授权的素材，主播和背景不会写入节目单。开播前请核对商品信息。</p>
+      <div id="quickCloud" hidden>
+        <label><input type="checkbox" id="quickConsent"> <strong>启用云端数字人</strong> · 5 卡预生成</label>
+        <p>我确认这是已授权的成年主播，非公众人物，同意本次将合成画面和讲解音频发往私有 QS。最多 6 段、共 60 秒，单段超过 15 秒及临时回复使用照片和本机语音。</p>
+      </div>
+      <p>默认在 Mac 试播。请使用已获授权的素材并核对商品信息。主播和背景不会写入节目单。</p>
     </section>
   </div>
   <footer><span id="quickStatus" role="status"></span>
-    <button id="quickLoad">只载入</button><button id="quickGo" class="primary"><svg><use href="#play"/></svg>立即试播</button></footer>
+    <button id="quickCancel" hidden>取消生成</button><button id="quickLoad">只载入</button><button id="quickGo" class="primary"><svg><use href="#play"/></svg>立即试播</button></footer>
 </dialog>
 <dialog id="programEditor" aria-labelledby="editorTitle">
   <div class="editorTop">

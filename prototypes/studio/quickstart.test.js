@@ -51,3 +51,27 @@ test('the scarf demo and custom product work without any host or room in the mod
     assert.equal(host.order[0].title,data.topics[0].title)
   }
 })
+
+test('movie follows the audio clock, pauses and drops its private URL on a reply',()=>{
+  const {sync}=require('./quickstart.js')
+  const node={hidden:true,currentTime:0,readyState:3,duration:8,paused:true,
+    async play(){this.paused=false},pause(){this.paused=true},load(){},
+    removeAttribute(name){delete this[name]}}
+  const track={programClip:{movie:new Blob(['fake']),offset:2},parts:[{start:1,until:6}]}
+  const state={phase:'live',current:{track}}
+  const output={context:{state:'running',currentTime:1.5}}
+  sync(node,state,output)
+  assert.equal(node.currentTime,2.5)
+  assert.ok(!node.paused && !node.hidden)
+  state.phase='paused'
+  sync(node,state,output)
+  assert.ok(node.paused)
+  state.phase='live'
+  state.current.isReply=true
+  sync(node,state,output)
+  assert.ok(node.hidden && !node.src)
+  state.current.isReply=false
+  track.stoppedAt=1.5
+  sync(node,state,output)
+  assert.ok(node.hidden)
+})

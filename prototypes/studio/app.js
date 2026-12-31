@@ -60,6 +60,7 @@ async function refreshBrain() {
     if (res.ok) {
       const info = await res.json()
       showIdle(info.qsIdle)
+      programVideo = info.programVideo===true && location.hostname==='127.0.0.1'
       visionAvailable = info.programVision===true && location.hostname==='127.0.0.1'
       cabin?.prepareIntro?.(info.c4, info.cabinFrames, info.coat, info.cabinMotion)
       if (info.voice && !mediaRequested) {
@@ -95,6 +96,7 @@ function modelOption(selected) {
   onlineOption.textContent = selected.rundown && !name ? '节目单 · 仅本地' : name ? '模型 · ' + name : '模型 · 未连接'
 }
 
+let programVideo=false, preparedOutput
 let openOnReady = new URLSearchParams(location.search).get('setup') === '1'
 function showQuick() {
   const button=byId('quickOpen')
@@ -486,6 +488,7 @@ function renderPlan() {
 
 function render() {
   const { phase, chat, current, next } = sim
+  QuickStudio.sync(byId('quickMovie'),sim,output)
   cabin?.update(sim)
   if (preview) {
     byId('media').hidden = !previewVoice()
@@ -519,7 +522,9 @@ function render() {
     if (rate.disabled) rate.value = '1'
     const state = sim.failedChapter ? '视频中断 · 跳过本章，后续仅字幕' : sim.voiceFailed ? '语音中断 · 已切换字幕'
       : !(active ? output : audioOn.checked) ? '仅字幕'
-      : paused ? '已暂停' : recorded ? '本地视频 · 原声' : current?.track ? current.visible || buffered ? '播放中' : '正在合成…'
+      : paused ? '已暂停'
+      : !byId('quickMovie').hidden ? '数字人 · 已生成 '+output.programClips.size+' 段'
+      : recorded ? '本地视频 · 原声' : current?.track ? current.visible || buffered ? '播放中' : '正在合成…'
       : preview ? current ? '本句仅字幕' : sim.scene.product ? '讲稿有声 · 问答仅字幕' : '讲稿与常见问答有声 · 自由发言仅字幕'
       : '本地合成 · 1 倍速'
     byId('audioState').classList.toggle('warning', !!sim.voiceFailed)
@@ -680,10 +685,14 @@ function loadProgram(data,layout) {
   scene.onchange()
 }
 const refreshQuick = installQuickStudio({
+  cloud:()=>programVideo,
+  audio:()=>new VoiceOutput(null,true),
   snapshot:()=>unmount?.preview?.(),
   current:()=>scene.value==='program-coffee'?null:sim.scene.rundown,
-  launch(data,layout,play) {
-    if (scene.disabled) return
+  launch(data,layout,play,prepared) {
+    if (scene.disabled) return prepared?.dispose()
+    if (prepared) brain.value='agent'
+    preparedOutput=prepared
     loadProgram(data,layout)
     stage.scrollIntoView({block:'nearest'})
     if (play) {
@@ -780,7 +789,9 @@ start.onclick = () => {
     reset()
     if (VoiceOutput && audioOn.checked && previewVoice()) {
       try {
-        output = new VoiceOutput(preview ? preview.clips : null, !!sim.host)
+        output = preparedOutput || new VoiceOutput(preview ? preview.clips : null, !!sim.host)
+        preparedOutput=null
+        if (scene.value==='program-quick') output.programClips=quickLayout?.clips
         sim.voice = sim.scene.cabin ? cabin.bind(output,sim.scene,sim.host,voiceName) : output
       } catch {
         sim.voiceFailed = true

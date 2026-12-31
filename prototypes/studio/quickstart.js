@@ -1,4 +1,4 @@
-// Only the validated rundown goes into the host. The two studio layers stay in the tab.
+// Only the validated rundown goes into the host. Cloud rendering is per-launch opt-in.
 const QuickStudio = (() => {
   const scarf = {
     version:1,title:'驼色格纹围巾',goal:'聊聊配色、围法和流苏的细节。',
@@ -90,9 +90,10 @@ const QuickStudio = (() => {
     return result.toDataURL('image/png')
   }
 
-  function paint(node,{photo,background,size},vrm) {
+  function paint(node,{photo,background,size,left},vrm) {
     node.style.backgroundImage='url("'+background+'")'
     const img=node.querySelector('.quickSubject')
+    img.style.left=left?left*100+'%':''
     img.hidden=!photo && !vrm
     if (img.hidden) img.removeAttribute('src')
     else img.src=photo || vrm
@@ -100,17 +101,85 @@ const QuickStudio = (() => {
     img.style.height=(photo?size:100)+'%'
     img.style.top=photo && size>96 ? '4%' : 'auto'
   }
-  return {product,scarf,portrait,paint}
+  async function composite({photo,background,size},left) {
+    const canvas=document.createElement('canvas')
+    canvas.width=1280
+    canvas.height=720
+    const ctx=canvas.getContext('2d',{alpha:false})
+    const images=[background,photo].map(src=>Object.assign(new Image(),{src}))
+    await Promise.all(images.map(img=>img.decode()))
+    const [room,host]=images
+    const scale=Math.max(1280/room.width,720/room.height)
+    const w=room.width*scale,h=room.height*scale
+    ctx.fillStyle='#292448'
+    ctx.fillRect(0,0,1280,720)
+    ctx.drawImage(room,(1280-w)/2,(720-h)/2,w,h)
+    const height=720*size/100,width=height*host.width/host.height
+    ctx.drawImage(host,1280*left-width/2,size>96?28.8:720-height,width,height)
+    return canvas.toDataURL('image/jpeg',.93).split(',')[1]
+  }
+
+  async function generate(setup,script,signal,left) {
+    const image=await composite(setup,left)
+    signal.throwIfAborted()
+    const lines=script.topics.flatMap(row=>row.lines).slice(0,6)
+    const res=await fetch('./api/program/video',{
+      method:'POST',mode:'same-origin',redirect:'error',
+      headers:{'X-OpenLive':'studio','Content-Type':'application/json'},
+      signal:AbortSignal.any([signal,AbortSignal.timeout(500000)]),
+      body:JSON.stringify({image,lines,consent:true})
+    })
+    if (!res.ok) throw Error(res.status===409?'已有节目在生成':res.status===422?'请缩短讲解段落':'请检查 QS 连接和空闲显卡')
+    const {clips}=await res.json()
+    if (!clips?.length) throw Error('没有收到有效片段')
+    return new Map(clips.map(({text,audio,video})=>{
+      const bytes=Uint8Array.from(atob(video),c=>c.charCodeAt(0))
+      return [text,{audio,movie:new Blob([bytes],{type:'video/mp4'})}]
+    }))
+  }
+
+  function sync(node,sim,output) {
+    const turn=sim.current
+    const track=!sim.manual && !turn?.isReply && ['live','paused'].includes(sim.phase) && turn?.track
+    const clip=track?.programClip
+    const elapsed=clip && output ? output.context.currentTime-track.parts[0]?.start : NaN
+    const active=elapsed>=0 && output.context.currentTime<track.parts.at(-1).until &&
+      track.stoppedAt==null && !track.failed
+    const time=elapsed+(clip?.offset || 0)
+    if (node.track && (!active || node.track!==track)) {
+      node.pause()
+      node.hidden=true
+      URL.revokeObjectURL(node.src)
+      node.removeAttribute('src')
+      node.load()
+      node.track=null
+    }
+    if (!active) return
+    if (!node.track) {
+      node.track=track
+      node.muted=true
+      node.src=URL.createObjectURL(clip.movie)
+    }
+    if (node.readyState>=1 && Math.abs(node.currentTime-time)>.12 && !node.seeking)
+      node.currentTime=Math.min(time,node.duration)
+    node.hidden=node.readyState<2 || !!node.error
+    if (sim.phase==='paused' || output.context.state!=='running') node.pause()
+    else if (node.paused && !node.ended && !node.error) node.play().catch(()=>{})
+  }
+  return {product,scarf,portrait,paint,generate,sync,composite}
 })()
 if (typeof module!=='undefined') module.exports=QuickStudio
 
-function installQuickStudio({snapshot,current,launch}) {
+function installQuickStudio({snapshot,current,launch,cloud,audio}) {
   const get=id=>document.getElementById(id)
   const dialog=get('quickDialog'), status=get('quickStatus'),choice=get('quickChoice')
   const preview=get('quickPreview'),item=get('quickPreviewItem'),size=get('quickSize')
   const name=get('quickName'),facts=get('quickFacts')
   const setup={photo:null,background:'dusk.webp',size:96}
-  let task,product,vrm,script
+  const consent=get('quickConsent')
+  let task,product,vrm,script,generating=false
+  const enabled=()=>setup.photo && cloud() && consent.checked
+  consent.onchange=()=>{ render(); message(enabled()?'预生成后自动试播，弹幕由本机回答':'使用本机讲稿，不调用在线模型') }
   function message(text,error=false) {
     status.textContent=text
     status.classList.toggle('warning',error)
@@ -124,7 +193,11 @@ function installQuickStudio({snapshot,current,launch}) {
       get(key).setAttribute('aria-pressed',String(on))
     }
     get('quickVRM').disabled=!vrm
-    get('quickHostNote').textContent=setup.photo?'照片为静态抠像，配本机语音。点击可换照片。'
+    get('quickCloud').hidden=!setup.photo || !cloud()
+    consent.disabled=!!task
+    get('quickCancel').hidden=!generating
+    get('quickGo').lastChild.textContent=generating?'生成中…':enabled()?'生成并试播':'立即试播'
+    get('quickHostNote').textContent=enabled()?'讲解时跟随语音做口型，问答时切回照片。':setup.photo?'照片为静态抠像，配本机语音。点击可换照片。'
       :vrm?'3D 主播跟随语音做口型和手势。':'等待 3D 形象，或选择单人半身照。'
     get('quickSizeRow').hidden=!setup.photo
     get('quickCustom').hidden=choice.value!=='custom'
@@ -150,6 +223,7 @@ function installQuickStudio({snapshot,current,launch}) {
     get('quickGo').disabled=get('quickLoad').disabled=!!task || !script || !(setup.photo || vrm)
   }
   function refresh() {
+    consent.checked=false
     if (!task) message('使用本机讲稿，不调用在线模型')
     render()
   }
@@ -170,15 +244,18 @@ function installQuickStudio({snapshot,current,launch}) {
     refresh()
   }
   function cancel() {
+    generating=false
+    consent.checked=false
     task?.abort()
     task=null
   }
   dialog.onclose=()=>{ cancel(); vrm=null; preview.querySelector('img').removeAttribute('src') }
+  get('quickCancel').onclick=()=>{cancel();render();message('已取消，可立即使用照片试播')}
   get('quickClose').onclick=()=>dialog.close()
   get('quickVRM').onclick=()=>{setup.photo=null;refresh()}
   get('quickNight').onclick=()=>{setup.background='room.svg#backdrop';refresh()}
   get('quickDusk').onclick=()=>{setup.background='dusk.webp';refresh()}
-  size.oninput=()=>{setup.size=+size.value;render()}
+  size.oninput=()=>{setup.size=+size.value;refresh()}
   choice.onchange=name.oninput=facts.oninput=refresh
   for (const kind of ['Host','Room','Item']) {
     const input=get('quick'+kind)
@@ -218,10 +295,41 @@ function installQuickStudio({snapshot,current,launch}) {
       }
     }
   }
-  function apply(play) {
+  async function apply(play) {
     if (!dialog.open || !script || task || (!setup.photo && !vrm)) return
+    const data=script,layout={...setup}
+    let prepared
+    if (play && enabled()) {
+      const ticket=task=new AbortController()
+      generating=true
+      render()
+      const since=Date.now()
+      const update=()=>{
+        const seconds=Math.floor((Date.now()-since)/1000)
+        const elapsed=Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒'
+        message('正在准备语音和数字人 · '+elapsed+' · 预计约 3–5 分钟')
+      }
+      update()
+      const timer=setInterval(update,1000)
+      try {
+        prepared=audio()
+        layout.left=item.firstChild ? .36 : .5
+        layout.clips=await QuickStudio.generate(layout,data,ticket.signal,layout.left)
+        if (task!==ticket || !dialog.open) {prepared.dispose();return}
+      } catch(e) {
+        prepared?.dispose()
+        if (task===ticket) {
+          const reason=e.name==='TimeoutError'?'准备超时':e.message
+          message('生成未完成，'+reason+'。可直接用照片试播。',true)
+        }
+        return
+      } finally {
+        clearInterval(timer)
+        if (task===ticket) {cancel(); render()}
+      }
+    }
     dialog.close()
-    launch(script,{...setup},play)
+    launch(data,layout,play,prepared)
   }
   get('quickLoad').onclick=()=>apply(false)
   get('quickGo').onclick=()=>apply(true)

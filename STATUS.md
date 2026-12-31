@@ -1,9 +1,16 @@
-# OpenLive v0.9 · 快速开播
+# OpenLive v0.9 · 照片数字人
+
+2026-12-31。Mac 8136 使用 .worktrees/studio-08，分支 feat/studio-08-photo-video，基于 b44db07。仅本地，未推送或合入主线。
+
+- [8136 快速开播](http://127.0.0.1:8136/?program=coffee&setup=1)，本机「启动OpenLive-云端开播.command」。选授权成年主播、背景和商品，按次勾选云端数字人，五卡预生成后自动试播。未勾选保持本地。临时回复走静态照片和本地语音。见[使用说明](prototypes/studio/README.md)和[验收记录](docs/tasks/studio-08-photo-video.md)。
+- 依赖当前 QS 私有 SSH 配置、AVA-19 及云端私有脚本目录。实例停止或机型变更需重新核实环境。无常驻 GPU 服务。脚本、照片、媒体和模型均未公开。后续重点是缩短冷启动、减少连续片段切换感，增加不同授权素材的效果评测。
+
+## STUDIO-07 · 快速开播
 
 2026-12-31。Mac 8135 使用 .worktrees/studio-07，分支 feat/studio-07-quickstart，基于 a5c9f66。仅本地，未推送或合入主线。
 
 - [8135 快速开播](http://127.0.0.1:8135/?program=coffee&setup=1)，本机「启动OpenLive-快速开播.command」。[验收记录](docs/tasks/studio-07-quickstart.md)。照片静态抠像或 VRM 主播，内置或自选背景，单品图片与卖点，支持弹幕和商品特写。只在本机试播。
-- 新 QS 已在另一个限时窗口完成授权雪屋五卡验证和 Mac 实播，窗口已过期。未推广到任意人物或产品。下一步需解决新画面授权、身份一致性与动态口型的等待时间。
+- 新 QS 已在另一个限时窗口完成授权雪屋五卡验证和 Mac 实播，窗口已过期。未推广到任意人物或产品。照片预生成进度见 STUDIO-08。
 
 ## STUDIO-06 · 节目单数字人
 
