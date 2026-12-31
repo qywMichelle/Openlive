@@ -22,6 +22,56 @@
   <symbol id="timeline" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></symbol>
   <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
   <symbol id="wave" viewBox="0 0 24 24"><path d="M3 11v3m5-7v10m4-14v18m4-14v10m5-7v4" stroke-width="2.5"/></symbol>
+  <!-- Built-in coffee diagrams. The same symbols appear in the shot editor and on stage. -->
+  <symbol id="demo-scale" viewBox="0 0 240 180">
+    <rect width="240" height="180" fill="#ffefd7"/>
+    <ellipse cx="121" cy="151" rx="87" ry="10" fill="#ebcfaf"/>
+    <path d="M56 50h128l16 79q4 20-12 20H52q-16 0-12-20Z" fill="#433646"/>
+    <path d="M56 42h128l16 79q4 20-12 20H52q-16 0-12-20Z" fill="#695965"/>
+    <rect x="87" y="113" width="66" height="23" rx="4" fill="#daf0df"/>
+    <text x="120" y="130" text-anchor="middle" fill="#233639" font-family="monospace" font-size="16" font-weight="bold">15.0 g</text>
+    <g fill="#f1b266"><circle cx="62" cy="124" r="7"/><circle cx="178" cy="124" r="7"/></g>
+    <ellipse cx="120" cy="76" rx="64" ry="33" fill="#3c3034"/>
+    <path d="M63 47q6 59 57 55t57-55" fill="#e8b785"/>
+    <ellipse cx="120" cy="47" rx="57" ry="29" fill="#fffdf5"/>
+    <ellipse cx="120" cy="48" rx="48" ry="22" fill="#683d32"/>
+    <g fill="#b76d3e" stroke="#452f2d" stroke-width="2">
+      <ellipse cx="97" cy="47" rx="12" ry="8" transform="rotate(25 97 47)"/>
+      <ellipse cx="124" cy="37" rx="12" ry="8" transform="rotate(-15 124 37)"/>
+      <ellipse cx="143" cy="52" rx="12" ry="8" transform="rotate(-28 143 52)"/>
+      <ellipse cx="117" cy="58" rx="12" ry="8" transform="rotate(20 117 58)"/>
+      <path d="M87 42l20 10m6-12 22-6m-2 23 20-10m-46 8 20 6"/>
+    </g>
+  </symbol>
+  <symbol id="demo-pour" viewBox="0 0 240 180">
+    <rect width="240" height="180" fill="#dff1ec"/>
+    <ellipse cx="117" cy="158" rx="59" ry="7" fill="#b5d7d2"/>
+    <path d="M89 104l-14 40q-3 13 13 13h57q14 0 11-13l-14-40" fill="#fff" stroke="#335456" stroke-width="4"/>
+    <path d="M150 119q35-4 24 19l-16 5" stroke="#335456" stroke-width="6" fill="none"/>
+    <path d="M87 130h57l7 21H81Z" fill="#a75b35"/>
+    <path d="M58 59h115l-35 51H93Z" fill="#e08957"/>
+    <path d="M79 73l23 34m3-31 6 31m21-31-10 31m31-35-21 35" stroke="#f6bc83" stroke-width="5"/>
+    <ellipse cx="115" cy="59" rx="58" ry="17" fill="#fff"/>
+    <ellipse cx="115" cy="61" rx="46" ry="11" fill="#845034"/>
+    <path d="M232-7q-10 66-50 34T119 20" fill="none" stroke="#335456" stroke-width="15"/>
+    <path d="M118 22l-4 38" stroke="#50bdbc" stroke-width="5"/>
+    <ellipse cx="114" cy="60" rx="19" ry="6" stroke="#ffe4bc" stroke-width="3" fill="none"/>
+    <rect x="72" y="103" width="88" height="9" rx="4" fill="#a74d30"/>
+  </symbol>
+  <symbol id="demo-grinder" viewBox="0 0 240 180">
+    <rect width="240" height="180" fill="#eee5ff"/>
+    <ellipse cx="120" cy="157" rx="70" ry="7" fill="#d4c3ef"/>
+    <rect x="76" y="51" width="74" height="104" rx="13" fill="#6555a4"/>
+    <rect x="76" y="109" width="74" height="9" fill="#413274"/>
+    <rect x="84" y="124" width="58" height="24" rx="6" fill="#deac83"/>
+    <path d="M84 135q14-10 30 0t28-2v11H84Z" fill="#87523b"/>
+    <rect x="70" y="43" width="86" height="25" rx="6" fill="#372e52"/>
+    <path d="M84 49v13m14-13v13m15-13v13m15-13v13m14-13v13" stroke="#ffd293" stroke-width="4"/>
+    <path d="M112 43V29h60v-8" stroke="#372e52" stroke-width="7" fill="none"/>
+    <rect x="156" y="7" width="32" height="20" rx="10" fill="#ba7348"/>
+    <path d="M55 96Q29 78 48 54m-13 3 14-6 4 15" stroke="#8b66cc" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="113" cy="88" r="10" fill="#ffd293"/>
+  </symbol>
 </svg>
 <header><div class="wrap bar">
   <div class="brand"><svg><use href="#logo"/></svg>OpenLive <span>Studio</span></div>
@@ -72,6 +122,11 @@
         <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
           <button aria-label="放大画面" id="zoom" title="放大画面"><svg><use href="#expand"/></svg></button>
         </div>
+        <aside id="productShot" hidden>
+          <div class="shotFrame"></div>
+          <small></small><strong></strong><span></span>
+          <button aria-label="收起本次商品图" title="收起本次商品图">×</button>
+        </aside>
         <aside id="programCard" hidden><small></small><strong></strong><span></span></aside>
         <div id="subtitle"><svg><use href="#wave"/></svg><span></span></div>
       </div>
@@ -251,7 +306,7 @@
 <dialog id="programEditor" aria-labelledby="editorTitle">
   <div class="editorTop">
     <div class="row"><h2 id="editorTitle">编辑节目单</h2><button id="programClose" aria-label="关闭节目单">×</button></div>
-    <p>试播不会自动保存。点「存到本机」可在此浏览器重开，跨设备请导出 JSON。</p>
+    <p>「存到本机」会保存节目和图片。导出 JSON 只带文字和示例图，不含本机照片。</p>
     <div class="editorTools">
       <button id="programNew">新建</button><button id="programSample">咖啡示例</button>
       <button id="programSave">存到本机</button>
@@ -282,6 +337,7 @@
 <script src="desk.js"></script>
 <script src="helper.js"></script>
 <script src="program.js"></script>
+<script src="shots.js"></script>
 <script src="rundown.js"></script>
 <script src="editor.js"></script>
 <script src="agent.js"></script>

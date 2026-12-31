@@ -23,6 +23,10 @@ Phase 0 只有可安装的 Python 包和 [ChatMessage](../src/openlive/contracts
 [节目单处理器](../prototypes/studio/program_host.py) 只接受当前段改写或问答编号匹配，不能控制工具、播放、计划或小助手。
 弹幕匹配结果只有编号，浏览器根据本地题库还原答案。提前合成仍通过原有预备副本，续句沿用实际播出的稿件。
 
+[STUDIO-04](tasks/studio-04-product-shots.md) 允许节目主题附加可选的 shots。浏览器的 [商品图导播](../prototypes/studio/shots.js)
+只观察当前场景、实际播放的字幕和模拟时间，使用图片提示词决定切换及放大。导播不推进讲稿，不读取预备轨道。
+图片在浏览器本地生成显示副本，模型和语音接口不增加图片参数。
+
 ## 目标结构（以下均为计划）
 
 采用模块化单体。一个 Python 进程负责单房间业务，通过进程内调用和 asyncio 任务协作。

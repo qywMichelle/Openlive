@@ -1,5 +1,6 @@
 // A local rundown is data only. It cannot configure providers, tools or media URLs.
 const Rundowns = (() => {
+  const shots = typeof module === 'undefined' ? ProductShots : require('./shots.js')
   const Host = typeof module === 'undefined' ? ProgramHost : require('./program.js').ProgramHost
   const key = typeof module === 'undefined' ? questionKey : require('./helper.js').questionKey
 
@@ -7,6 +8,7 @@ const Rundowns = (() => {
     version:1, title:'手冲咖啡练习室', goal:'从粉水比开始，演示分段注水，再聊怎么根据味道调整下一杯。',
     topics:[
       {title:'粉水比',back:'咱们接着算这一杯要用多少水。',
+        shots:[{cue:'十五克',label:'称粉 · 15 g',image:'scale'}],
         card:{cue:'十五克',heading:'15 g 粉 × 15',note:'总注水量 225 g'},
         lines:[
           '今天咱们一起冲一杯咖啡。先称十五克咖啡粉，看看手边的秤归零了没有。',
@@ -14,6 +16,7 @@ const Rundowns = (() => {
           '记下这个起点，一会儿冲完尝一口。下次想调浓淡，就能拿今天这杯做个比较。'
         ]},
       {title:'分段注水',back:'好，咱们把视线放回滤杯。',
+        shots:[{cue:'水流',label:'细水流 · 分段注水',image:'pour'}],
         card:{cue:'水流',heading:'分段注水',note:'放慢水流，观察粉面'},
         lines:[
           '先用细细的水流把粉打湿。留意滤杯边缘，有干粉的地方就少量补一点水。',
@@ -21,6 +24,7 @@ const Rundowns = (() => {
           '最后看看秤上的读数，把刚才打湿咖啡粉的水也一起算进总量。'
         ]},
       {title:'风味调整',back:'咱们回来尝尝杯子里的味道。',
+        shots:[{cue:'研磨',label:'调整研磨粗细',image:'grinder'}],
         card:{cue:'研磨',heading:'下一杯',note:'只改一个条件，比较风味'},
         lines:[
           '等稍微凉一点，再抿一小口。你最先感觉到的是甜、酸，还是一点点苦味？',
@@ -58,10 +62,11 @@ const Rundowns = (() => {
   function validate(data) {
     fields(data,['version','title','goal','topics','questions'],'节目单')
     if (data.version !== 1) throw Error('仅支持第 1 版节目单')
+    let images = 0
     const titles = new Set(), lines = new Set(), questions = new Set()
     const topics = list(data.topics,1,8,'主题').map((row,i)=>{
       const label = '主题 '+(i+1)
-      fields(row,['title','lines','back','card'],label)
+      fields(row,['title','lines','back','card','shots'],label)
       const title = text(row.title,20,label+'名称')
       if (titles.has(title)) throw Error(label+'名称重复')
       titles.add(title)
@@ -79,7 +84,10 @@ const Rundowns = (() => {
         if (!script.some(line=>line.includes(cue))) throw Error(label+'的提示词未出现在本段讲解中')
         card = {cue,heading:text(row.card.heading,18,label+'卡片标题'),note:text(row.card.note,32,label+'卡片内容')}
       }
-      return {title,lines:script,back,card}
+      const pictures = shots.validate(row.shots,script,label,text)
+      images += pictures.length
+      if (images>12) throw Error('每份节目单最多添加 12 张图片')
+      return {title,lines:script,back,card,...(pictures.length ? {shots:pictures} : {})}
     })
     const faq = list(data.questions,0,12,'问答').map((item,i)=>{
       const label = '问答 '+(i+1)
@@ -125,6 +133,8 @@ const Rundowns = (() => {
 
     chooseLine(text,fallback,duplicate) {
       const cue = this.order[this.index]?.card?.cue
+      const pictures = this.order[this.index]?.shots || []
+      if (pictures.some(p=>fallback.includes(p.cue) && !text.includes(p.cue))) return fallback
       if (duplicate || (cue && fallback.includes(cue) && !text.includes(cue))) return fallback
       return text
     }

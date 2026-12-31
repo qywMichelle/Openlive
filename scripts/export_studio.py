@@ -22,6 +22,7 @@ def standalone(*, coffee=False):
         "desk",
         "helper",
         "program",
+        "shots",
         "rundown",
         "editor",
         "agent",

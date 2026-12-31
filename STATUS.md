@@ -1,6 +1,11 @@
-# OpenLive v0.9 · 节目单可选 DeepSeek 主持
+# OpenLive v0.9 · 商品图随口播展示
 
-2026-12-31。当前试播在 .worktrees/studio-03，分支 feat/studio-03-program-maas，基于 0e8b2ce。本地提交，未推送或合并 main。
+2026-12-31。Mac 8132 已切至 .worktrees/studio-04，分支 feat/studio-04-product-shots，基线 f952301。仅本地，未合并或推送。下方旧版启动路径以本节为准。
+
+## STUDIO-04 商品图
+
+- [8132 试播](http://127.0.0.1:8132/?program=coffee) 复用原节目库。刷新后可编辑主题、加图、点选放大焦点并保存。启动器「启动OpenLive-节目单AI.command」重开后仍需隐藏输入密钥。雪屋 8122 和旧 8131 保留。
+- [任务验收](docs/tasks/studio-04-product-shots.md) 和 [使用说明](prototypes/studio/README.md) 记录限制。425 项回归通过，Chrome 验证本机换图、保存、隐私、字幕版和实际 MaaS 语音联动。按已播提示词匹配，未做图像语义识别、扬声器与长场验收。
 
 ## STUDIO-03 · 节目单 AI
 

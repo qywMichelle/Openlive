@@ -7,6 +7,7 @@ if (cabin?.hostMode) scenes.push(cabin.hostMode)
 const byId = id => document.getElementById(id)
 const scene = byId('scene'), auto = byId('auto'), feed = byId('feed')
 const text = byId('text'), author = byId('author'), stage = byId('stage')
+const showShot = ProductShots.mount(byId('productShot'))
 const start = byId('start'), subtitle = byId('subtitle')
 const viewer = byId('viewer')
 const brain = byId('brain')
@@ -485,8 +486,10 @@ function render() {
     ? '开播后向 MaaS 发送当前主题、讲稿片段和待匹配的弹幕与题目。答案使用节目单原文。'
     : '当前按原稿试播。开启后可换语气讲解，也能识别同一个问题的不同问法。')
   const card = Rundowns.card(sim)
+  const showing = showShot(sim,card)
   const note = byId('programCard')
   note.hidden = !card
+  note.classList.toggle('withShot',showing)
   if (card) {
     const fields = [current.step,card.heading,card.note]
     fields.forEach((value,i)=>{
@@ -580,6 +583,7 @@ function reset() {
   output = null
   const selected = scenes[scene.selectedIndex]
   document.title = (selected.product ? '云雀 75 · 3D 专场' : selected.title) + ' · OpenLive Studio'
+  stage.classList.toggle('rundown',!!selected.rundown)
   modelOption(selected)
   // A fixed-script interruption skips the rest of a chapter. C4 needs resumable turns.
   const singleTake = selected === cabin?.single

@@ -31,6 +31,16 @@ python3 scripts/export_studio.py --coffee > dist/OpenLive-Programs.html
 `prototypes/studio/.venv/bin/python -B prototypes/studio/local.py --llm offline --voice kokoro --models-dir "$MODELS"`，
 打开 <http://127.0.0.1:8113/?program=coffee>。
 
+### 按口播展示商品图
+
+先用手冲咖啡示例开播。主播讲到「十五克」「水流」「研磨」时，画面右侧会分别出现电子秤、注水和磨豆机示意图。小窗会自动放大，也可点右上角的 × 提前收起。本地原稿、DeepSeek 主持和独立字幕页都能使用。
+
+1. 在「编辑节目单」里展开一个主题，点「添加商品图」，也可给示例「换图」。单张原图不超过 12 MiB，支持当前浏览器能解码的 JPG、PNG、WebP、AVIF。每主题最多 4 张，整场最多 12 张。
+2. 填入讲稿里会念到的图片提示词和说明。比如把领口照片绑到「领口」，把缝线照片绑到「走线」。点缩略图指定放大位置，也可以用方向键微调。提示词在同一主题内不能重复。
+3. 点「存到本机」保存带图节目，再点「载入试播间」。只载入不会自动保存。照片在浏览器解码、缩放并转为 JPEG 副本，原图不会改动。存储空间不足时请减少照片或清理不再需要的节目。导出的 JSON 排除本机照片和对应图片设置，保留文字及内置示例图。
+4. 当实际播到提示词末尾才触发，语音按音频片段内的估计字进度计算。多图按最近说出的提示词切换，答疑只在答案正文中匹配无歧义的图片。暂停冻结进度，转场、人工接管、结束或超过 6.5 秒收起。回答结束后按未讲完的余句继续。
+5. 只根据提示词选图，不做视觉识别。图片字节、文件名和放大位置不进入模型或语音请求。讲稿和提示词本身仍属于节目文字，不要写入隐私信息。
+
 ### 可选的 DeepSeek 主持
 
 在 Studio 目录执行以下命令，按提示隐藏输入 MaaS 密钥。需要本机语音时追加 `--voice kokoro --models-dir "$MODELS"`。模型服务与本地播放独立。
@@ -385,7 +395,7 @@ python3 local.py
 ## Cowork 兼容
 
 可选中转模式沿用单进程 SSO 配对与原有 QS 配置。开发机上保留同目录的 `llm.py` 和 `worker.py`。部署包根目录仅使用 `relay/` 中的文件，`web/` 下放
-`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`program.js`、`rundown.js`、`editor.js`、`agent.js` 和 `app.js`。
+`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`program.js`、`shots.js`、`rundown.js`、`editor.js`、`agent.js` 和 `app.js`。
 开发机端的 `llm.py`、`worker.py`、`local.py`、`research.py` 和凭据不得进入部署包。中转服务必须置于可信身份网关后。
 
 先升级中转与 worker，再启用新版页面。开发机启动器需提供 `OPENLIVE_STUDIO_URL`、
