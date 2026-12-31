@@ -1,17 +1,12 @@
-# OpenLive v0.9 · 商品图随口播展示
+# OpenLive v0.9 · 本机看图编排
 
-2026-12-31。Mac 8132 已切至 .worktrees/studio-04，分支 feat/studio-04-product-shots，基线 f952301。仅本地，未合并或推送。下方旧版启动路径以本节为准。
+2026-12-31。Mac 8132 当前使用 .worktrees/studio-05，分支 feat/studio-05-vision，基于 b75817b。仅本地，未合并或推送。
 
-## STUDIO-04 商品图
+## STUDIO-05 · 新节目入口
 
-- [8132 试播](http://127.0.0.1:8132/?program=coffee) 复用原节目库。刷新后可编辑主题、加图、点选放大焦点并保存。启动器「启动OpenLive-节目单AI.command」重开后仍需隐藏输入密钥。雪屋 8122 和旧 8131 保留。
-- [任务验收](docs/tasks/studio-04-product-shots.md) 和 [使用说明](prototypes/studio/README.md) 记录限制。425 项回归通过，Chrome 验证本机换图、保存、隐私、字幕版和实际 MaaS 语音联动。按已播提示词匹配，未做图像语义识别、扬声器与长场验收。
-
-## STUDIO-03 · 节目单 AI
-
-- [8132 节目单 AI](http://127.0.0.1:8132/?program=coffee) 在本机运行。「启动OpenLive-节目单AI.command」可重开，密钥只在终端隐藏输入。开播前主动打开 DeepSeek 主持。自选三种语气，改写讲稿并匹配问答，答案来自本地。换场恢复原稿。
-- 旧 8131 本地节目单、8122 雪屋和 8130 保留。浏览器节目库按端口隔离。新入口不依赖雪屋资产，无空闲模型请求。详见 [任务复验](docs/tasks/studio-03-program-maas.md) 和 [使用说明](prototypes/studio/README.md)。
-- 419 项本机回归与 Ruff 通过。Chrome 实测语义问答及原句续讲，三种语气用公开示例复验。无声输出，未验收长场听感和 GPU。下一步建议把本地图片绑定到节目单提示卡。
+- [8132 试播](http://127.0.0.1:8132/?program=coffee) 刷新后选「看图编排」。本机「启动OpenLive-节目单AI.command」启用 --vision 与可选的 DeepSeek 主持，密钥只在启动时隐藏输入。继续沿用原端口节目库和 Kokoro。8122 雪屋独立保留。
+- [本机识别使用说明](prototypes/studio/README.md) 与 [验收记录](docs/tasks/studio-05-vision.md)。435 项测试、Mac 识别和 Chrome 编排至试播通过。视觉分类可能不准，核对草稿后再载入。已编译 helper 仅在 Mac，其他检出需按说明构建。
+- 历史能力见 [STUDIO-04 商品图](docs/tasks/studio-04-product-shots.md)、[STUDIO-03 主持](docs/tasks/studio-03-program-maas.md)。本次未启动云端训练、推理或视觉服务。
 
 ## STUDIO-02 雪屋文字服务
 

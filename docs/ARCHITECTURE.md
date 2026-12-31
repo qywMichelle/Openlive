@@ -27,6 +27,10 @@ Phase 0 只有可安装的 Python 包和 [ChatMessage](../src/openlive/contracts
 只观察当前场景、实际播放的字幕和模拟时间，使用图片提示词决定切换及放大。导播不推进讲稿，不读取预备轨道。
 图片在浏览器本地生成显示副本，模型和语音接口不增加图片参数。
 
+[STUDIO-05](tasks/studio-05-vision.md) 提供可选的本机看图编排。浏览器显式选择 1 至 6 张图后，逐张把压缩 JPEG 交给本机 /api/program/vision。
+[适配器](../prototypes/studio/vision.py) 限制类型、体积和并发，将图片通过标准输入交给 [Apple Vision](../prototypes/studio/vision.swift)。
+浏览器对显著区域取色、换算焦点，再将文字建议交给原有节目单编辑器。识别文字只用于核对，现有模型请求和节目单协议不变。
+
 ## 目标结构（以下均为计划）
 
 采用模块化单体。一个 Python 进程负责单房间业务，通过进程内调用和 asyncio 任务协作。

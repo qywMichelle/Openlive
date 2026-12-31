@@ -41,6 +41,27 @@ python3 scripts/export_studio.py --coffee > dist/OpenLive-Programs.html
 4. 当实际播到提示词末尾才触发，语音按音频片段内的估计字进度计算。多图按最近说出的提示词切换，答疑只在答案正文中匹配无歧义的图片。暂停冻结进度，转场、人工接管、结束或超过 6.5 秒收起。回答结束后按未讲完的余句继续。
 5. 只根据提示词选图，不做视觉识别。图片字节、文件名和放大位置不进入模型或语音请求。讲稿和提示词本身仍属于节目文字，不要写入隐私信息。
 
+### 用 Mac 本机识别生成节目
+
+开播前点「看图编排 → 选择商品图」，一次选 1 至 6 张。系统按选择顺序为每张图生成一个主题、一段口播、一个图片提示词和放大焦点。
+先核对品类、配色和文字。改动提示词时确保口播里仍含该词。点「编辑节目单」，可点击缩略图调整焦点，添加已核实的卖点、问答，最后点「存到本机」和「载入试播间」。换批次会替换看图窗口的草稿。
+
+识别使用 Apple Vision 分类、显著区域与中英文文字检测。浏览器在显著位置附近取色，按颜色与相对位置生成草稿。低置信度时显示「类别待确认」。
+取色可能包含背景。图片本身不能证明用料、价格或效果。识别的包装文字只用于核对，不自动变成口播或问答。
+本功能将压缩后的 JPEG 发送到 127.0.0.1 的本机进程，使用标准输入传图，识别服务不保存图片。
+启用 DeepSeek 主持后才会按下文的范围发送节目文字。普通上传与不含视觉服务的离线页沿用手动配图。
+
+在装有 Apple Command Line Tools 的 Mac 上，可从 Studio 目录构建后运行。以下命令使用已安装的独立 SDK。非 Mac 环境省略 --vision。
+
+```sh
+mkdir -p dist
+/Library/Developer/CommandLineTools/usr/bin/swiftc -sdk /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk vision.swift -o dist/openlive-vision
+.venv/bin/python -B local.py --vision --llm offline --port 8132
+```
+
+加上 `--voice kokoro --models-dir "$MODELS"` 启用本地语音。需要模型时用 `--program-maas` 替换 `--llm offline`。
+只有开启了该服务的本机页面才显示「看图编排」，导出页、远端中继和其他系统可继续使用原编辑器。
+
 ### 可选的 DeepSeek 主持
 
 在 Studio 目录执行以下命令，按提示隐藏输入 MaaS 密钥。需要本机语音时追加 `--voice kokoro --models-dir "$MODELS"`。模型服务与本地播放独立。
@@ -395,7 +416,7 @@ python3 local.py
 ## Cowork 兼容
 
 可选中转模式沿用单进程 SSO 配对与原有 QS 配置。开发机上保留同目录的 `llm.py` 和 `worker.py`。部署包根目录仅使用 `relay/` 中的文件，`web/` 下放
-`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`program.js`、`shots.js`、`rundown.js`、`editor.js`、`agent.js` 和 `app.js`。
+`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`program.js`、`shots.js`、`rundown.js`、`editor.js`、`vision.js`、`agent.js` 和 `app.js`。
 开发机端的 `llm.py`、`worker.py`、`local.py`、`research.py` 和凭据不得进入部署包。中转服务必须置于可信身份网关后。
 
 先升级中转与 worker，再启用新版页面。开发机启动器需提供 `OPENLIVE_STUDIO_URL`、

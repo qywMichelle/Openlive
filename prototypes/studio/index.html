@@ -89,6 +89,7 @@
     <label class="selector"><svg><use href="#layers"/></svg>
       <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
     </label>
+    <button id="visionOpen" hidden><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M4 16l5-5 4 4 3-3 5 5"/><circle cx="16" cy="9" r="1"/></svg>看图编排</button>
     <button id="programEdit"><svg><use href="#book"/></svg>编辑节目单</button>
     <label class="switch"><input type="checkbox" id="auto" checked>自动弹幕</label>
   </div>
@@ -303,6 +304,21 @@
   <p>结束后可查看本场记录。重新开播、切换模式或场景会清空记录。</p>
   <button class="primary">知道了</button></form>
 </dialog>
+<dialog id="visionDialog" aria-labelledby="visionHeading">
+  <div class="editorTop">
+    <div class="row"><h2 id="visionHeading">看图编排</h2><button id="visionClose" aria-label="关闭看图编排">×</button></div>
+    <p>压缩图片只发到这台 Mac 识别。请核对配色和口播，包装文字不会自动写进讲稿。</p>
+    <input id="visionFiles" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple hidden>
+    <button id="visionPick">选择商品图</button> <small>最多 6 张，按选择顺序讲解</small>
+  </div>
+  <div class="editorBody">
+    <label>节目名称<input id="visionTitle" maxlength="20" placeholder="例如，格纹围巾搭配"></label>
+    <div id="visionList"></div>
+  </div>
+  <div class="editorBottom">
+    <span id="visionStatus" role="status"></span><button id="visionApply" class="primary" disabled>编辑节目单</button>
+  </div>
+</dialog>
 <dialog id="programEditor" aria-labelledby="editorTitle">
   <div class="editorTop">
     <div class="row"><h2 id="editorTitle">编辑节目单</h2><button id="programClose" aria-label="关闭节目单">×</button></div>
@@ -340,6 +356,7 @@
 <script src="shots.js"></script>
 <script src="rundown.js"></script>
 <script src="editor.js"></script>
+<script src="vision.js"></script>
 <script src="agent.js"></script>
 <script src="app.js"></script>
 </body>

@@ -23,6 +23,7 @@ ASSETS = {
     "shots.js",
     "rundown.js",
     "editor.js",
+    "vision.js",
     "room.svg",
     "studio.css",
 }

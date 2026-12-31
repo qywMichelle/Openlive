@@ -25,6 +25,7 @@ def standalone(*, coffee=False):
         "shots",
         "rundown",
         "editor",
+        "vision",
         "agent",
         "app",
     )

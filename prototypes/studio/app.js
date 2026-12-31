@@ -53,12 +53,13 @@ byId('qsIdle')?.addEventListener('click', async () => {
 
 async function refreshBrain() {
   if (location.protocol === 'file:' || brain.disabled) return
-  let online = false, research = false, modelName = '', cabinName = '', programName = ''
+  let online = false, research = false, modelName = '', cabinName = '', programName = '', visionAvailable = false
   try {
     const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
     if (res.ok) {
       const info = await res.json()
       showIdle(info.qsIdle)
+      visionAvailable = info.programVision===true && location.hostname==='127.0.0.1'
       cabin?.prepareIntro?.(info.c4, info.cabinFrames, info.coat, info.cabinMotion)
       if (info.voice && !mediaRequested) {
         setupMedia(info)
@@ -72,6 +73,7 @@ async function refreshBrain() {
     }
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
+  byId('visionOpen').hidden = !visionAvailable
   const changed = sim.scene.rundown ? programName !== programModel
     : sim.scene === cabin?.hostMode && cabinName !== cabinModel
   programModel = programName
@@ -476,7 +478,7 @@ function render() {
   const buffered = current?.track?.parts?.some(part => part.start != null)
   const live = phase === 'live', paused = phase === 'paused'
   const active = live || paused
-  byId('programEdit').disabled = active
+  byId('visionOpen').disabled = byId('programEdit').disabled = active
   const programAI = brain.value === 'ai' && !!programModel && !!sim.scene.rundown
   byId('programMode').hidden = !programModel || !sim.scene.rundown
   byId('programAI').disabled = byId('programTone').disabled = active
@@ -635,7 +637,7 @@ if (new URLSearchParams(location.search).get('program') === 'coffee' || document
   scene.value = 'program-coffee'
   auto.checked = false
 }
-installProgramEditor(()=>sim.scene.rundown, data=>{
+const openEditor = installProgramEditor(()=>sim.scene.rundown, data=>{
   if (scene.disabled) return
   const custom = Rundowns.scene(data,'program-local')
   const index = scenes.findIndex(item=>item.id===custom.id)
@@ -651,6 +653,7 @@ installProgramEditor(()=>sim.scene.rundown, data=>{
   auto.checked = false
   scene.onchange()
 })
+installPhotoDraft(openEditor)
 for (const select of [author, viewer]) {
   viewers.forEach(name => select.add(new Option(name)))
   select.value = '小林'

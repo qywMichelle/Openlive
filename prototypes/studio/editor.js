@@ -255,11 +255,12 @@ function installProgramEditor(selected,apply) {
     })
   }
 
-  get('programEdit').onclick = ()=>{
-    fill(selected() || Rundowns.example)
+  function open(data) {
+    fill(data)
     refreshLibrary(get('programTitle').value)
     dialog.showModal()
   }
+  get('programEdit').onclick = ()=>open(selected() || Rundowns.example)
   get('programClose').onclick = ()=>dialog.close()
   dialog.onclose = ()=>generation++
   dialog.oninput = ()=>generation++
@@ -306,4 +307,5 @@ function installProgramEditor(selected,apply) {
       if (ticket===generation) report(error instanceof SyntaxError ? '无法解析 JSON，请检查格式' : error.message,true)
     }
   }
+  return open
 }

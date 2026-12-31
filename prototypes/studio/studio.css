@@ -548,3 +548,24 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   .shotFrame > * { transition:none }
 }
 .shotThumb svg, .shotFrame svg { stroke:none }
+
+.heading:has(#visionOpen:not([hidden])) { flex-wrap:wrap; gap:12px }
+#visionOpen, #visionPick { padding:8px 13px; background:#693fea; color:white; border-radius:9px; font-size:13px }
+#visionOpen:disabled, #visionApply:disabled { opacity:.55 }
+#visionDialog { padding:0; width:min(740px,95%); max-height:90dvh }
+#visionDialog[open] { display:flex; flex-direction:column }
+#visionDialog p, #visionDialog small { color:#696679; font-size:13px; line-height:1.55; overflow-wrap:anywhere }
+#visionDialog small { margin-left:7px }
+#visionDialog .primary { width:auto; flex:none }
+#visionList section { display:grid; grid-template-columns:150px minmax(0,1fr); gap:16px; margin-top:16px;
+  padding:16px; background:#f6f4ff; border-radius:14px; font-size:14px }
+#visionList .shotThumb { width:100%; height:auto; aspect-ratio:4/3; cursor:default; background:white }
+#visionList b { color:#513696 }
+#visionList p { margin:6px 0 }
+#visionList textarea { margin-bottom:0 }
+#visionStatus.warning { color:#ad2848 }
+@media(max-width:550px) {
+  #visionList section { grid-template-columns:1fr; gap:9px; padding:12px }
+  #visionList .shotThumb { width:130px }
+  #visionDialog small { font-size:11px }
+}

@@ -324,6 +324,7 @@ class LocalStudioTests(unittest.TestCase):
                 "/shots.js",
                 "/rundown.js",
                 "/editor.js",
+                "/vision.js",
             ):
                 self.assertEqual(client.get(asset).status_code, 200)
             self.assertEqual(client.get("/research.py").status_code, 404)

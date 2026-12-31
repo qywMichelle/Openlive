@@ -20,6 +20,7 @@ import qs_idle
 import research
 import speech
 import uvicorn
+import vision
 import worker
 from cast import CAST
 from fastapi import FastAPI, HTTPException, Request
@@ -58,6 +59,7 @@ def create_app(
     cabin=False,
     cabin_model=None,
     program_model=None,
+    local_vision=False,
     c4_source=None,
     frame_port=None,
     coat_source=None,
@@ -87,6 +89,9 @@ def create_app(
         return response
 
     media = {}
+    if local_vision:
+        vision.register(app)
+        media["programVision"] = True
     if frame_port is not None:
         if not cabin or not voice or voice.name != "kokoro" or address == f"{HOST}:{frame_port}":
             raise ValueError("Frame forwarding requires a separate cabin port and Kokoro")
@@ -351,6 +356,7 @@ def main(argv=None):
         help="Loopback port (default 8116 for cabin, 8113 with voice, 8111 without)",
     )
     parser.add_argument("--models-dir", type=Path, help="Local avatar and speech model directory")
+    parser.add_argument("--vision", action="store_true", help="Enable local Mac photo analysis")
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--cabin-direct",
@@ -393,6 +399,8 @@ def main(argv=None):
         "--cabin-presence", action="store_true", help="Use silent C4 motion with local speech"
     )
     args = parser.parse_args(argv)
+    if args.vision and not (vision.HELPER.is_file() and os.access(vision.HELPER, os.X_OK)):
+        parser.error("Build dist/openlive-vision before enabling --vision")
     if args.cabin_presence and not args.cabin_c4:
         parser.error("--cabin-presence requires --cabin-c4")
     if args.cabin_coat and not args.cabin:
@@ -438,7 +446,8 @@ def main(argv=None):
             del key
         elif args.cabin_direct:
             cabin_model = cabin_host.DirectStream(os.environ.get("OPENLIVE_CABIN_ADDRESS", ""))
-        model = None if cabin_model or program_model else configured_model(args.llm, args.voice)
+        provider = "offline" if args.vision and args.llm is None else args.llm
+        model = None if cabin_model or program_model else configured_model(provider, args.voice)
     except ValueError as error:
         parser.error(str(error))
     if args.models_dir is not None:
@@ -454,6 +463,7 @@ def main(argv=None):
         cabin=args.cabin,
         cabin_model=warm or cabin_model,
         program_model=program_model,
+        local_vision=args.vision,
         frame_port=args.cabin_frame_port,
         coat_source=args.cabin_coat,
         presence=args.cabin_presence,
