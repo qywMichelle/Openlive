@@ -140,7 +140,7 @@ test('voice loss after eight angles still leaves a valid next local draft',()=>{
   const {sim}=setup(null)
   const host=sim.host
   host.count=8
-  host.points.used=new Set(host.order[0][3])
+  host.points.used=new Set(host.order[0].lines)
   host.continuous=false
   const next=host.propose({goal:'围巾',plan:[],time:100,messages:[]})
   assert(!next.brief.detail.includes('undefined'))

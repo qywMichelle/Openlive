@@ -19,7 +19,7 @@ const chatHelper = byId('chatHelper')
 let researchAvailable = false, cabinModel = '', normalModel = ''
 
 function assistant() {
-  if (scenes[scene.selectedIndex].cabin || !researchAvailable || brain.value !== 'ai' || (!smart.checked && !web.checked)) return null
+  if (scenes[scene.selectedIndex].makeHost || scenes[scene.selectedIndex].cabin || !researchAvailable || brain.value !== 'ai' || (!smart.checked && !web.checked)) return null
   const options = { smart: smart.checked, web: web.checked }
   return async (payload, signal) => {
     const response = await fetch('./api/research', {
@@ -70,21 +70,21 @@ async function refreshBrain() {
     }
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
-  const changed = sim.host && cabinName !== cabinModel
+  const changed = sim.scene === cabin?.hostMode && cabinName !== cabinModel
   cabinModel = cabinName
   researchAvailable = research
   normalModel = online ? modelName || 'Agent' : ''
   modelOption(sim.scene)
   if ((onlineOption.disabled || changed) && brain.value === 'ai') brain.value = 'agent'
-  if (preferQS && sim.host && cabinName && !onlineOption.disabled) brain.value = 'ai'
+  if (preferQS && sim.scene === cabin?.hostMode && cabinName && !onlineOption.disabled) brain.value = 'ai'
   preferQS = false
   render()
 }
 
 function modelOption(selected) {
-  const name = (selected.makeHost && cabinModel) || normalModel
+  const name = selected.rundown ? '' : selected === cabin?.hostMode ? cabinModel : normalModel
   onlineOption.disabled = !name || (!!selected.cabin && !selected.makeHost)
-  onlineOption.textContent = name ? '模型 · ' + name : '模型 · 未连接'
+  onlineOption.textContent = selected.rundown ? '节目单 · 仅本地' : name ? '模型 · ' + name : '模型 · 未连接'
 }
 
 let mediaRequested = false, VoiceOutput, output, unmount, voiceName
@@ -472,6 +472,16 @@ function render() {
   const buffered = current?.track?.parts?.some(part => part.start != null)
   const live = phase === 'live', paused = phase === 'paused'
   const active = live || paused
+  byId('programEdit').disabled = active
+  const card = Rundowns.card(sim)
+  const note = byId('programCard')
+  note.hidden = !card
+  if (card) {
+    const fields = [current.step,card.heading,card.note]
+    fields.forEach((value,i)=>{
+      if (note.children[i].textContent !== value) note.children[i].textContent = value
+    })
+  }
   audioOn.disabled = active || !VoiceOutput
   if (VoiceOutput) {
     rate.disabled = active ? !!output : audioOn.checked && previewVoice()
@@ -497,8 +507,8 @@ function render() {
   const helperHint = sim.host ? '补答重复或等候满 10 秒的常见问题' : '补答漏问和重复提问'
   setText('helperStatus', !chatHelper.checked ? '已关闭' : sim.manual ? '接管中 · 已暂停'
     : !live && !paused && sim.phase !== 'ended' ? helperHint : '已发 ' + (sim.helper?.count || 0) + ' 条文字回复')
-  byId('research').hidden = !agent
-  byId('researchOptions').hidden = !!sim.scene.cabin || !researchAvailable || brain.value !== 'ai'
+  byId('research').hidden = !agent || !!sim.scene.rundown
+  byId('researchOptions').hidden = !!sim.host || !!sim.scene.cabin || !researchAvailable || brain.value !== 'ai'
   smart.disabled = web.disabled = live || paused
   if (!live && !paused && byId('researchOptions').hidden) smart.checked = web.checked = false
   byId('goalRow').hidden = byId('tools').hidden = byId('takeover').hidden = !agent
@@ -539,7 +549,8 @@ function render() {
     else fallback.live = waiting() ? '正在听大家的提问…' : '准备继续讲解…'
   }
   if (sim.scene.cabin) fallback.ready = '圣诞雪屋 · 驼色格纹围巾'
-  if (sim.host) fallback.ready = brain.value === 'ai' ? '模型试播 · 目标和弹幕将发送给所选模型' : '雪屋自主彩排 · 本地规则与实时语音'
+  if (sim.scene.rundown) fallback.ready = sim.scene.rundown.title + ' · 本地试播'
+  else if (sim.host) fallback.ready = brain.value === 'ai' ? '模型试播 · 目标和弹幕将发送给所选模型' : '雪屋自主彩排 · 本地规则与实时语音'
   if (sim.scene === cabin?.single && !audioOn.checked) fallback.ready = '仅字幕模式 · 开启视频原声与问答后可播放 C4'
   // Keep production status in the operator controls, out of the viewer captions.
   const quiet = sim.host && live && !sim.manual && !sim.standby
@@ -564,7 +575,7 @@ function reset() {
   brain.querySelector('[value=mock]').disabled = singleTake || !!selected.makeHost
   if ((onlineOption.disabled && brain.value === 'ai') || singleTake || (selected.makeHost && brain.value === 'mock') ||
       (selected.cabin && !selected.makeHost && brain.value === 'ai')) brain.value = 'agent'
-  const choose = selected.makeHost ? (input,signal) => decide(input,signal,'./api/cabin/line') : decide
+  const choose = selected === cabin?.hostMode ? (input,signal) => decide(input,signal,'./api/cabin/line') : decide
   const fixed = brain.value === 'mock'
   sim = fixed ? new Simulation(selected, auto.checked)
     : new AgentSimulation(selected, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? choose : null, assistant(), chatHelper.checked, () => performance.now())
@@ -580,9 +591,10 @@ function reset() {
     byId('resources').scrollTop = 0
     researchKey = null
   }
+  byId('catalog').hidden = !!selected.rundown
   const questions = [...selected.questions]
   if (selected.cabin) questions.push('流苏是什么颜色？', '怎么搭配大衣？')
-  else if (!fixed && chatHelper.checked) questions.unshift((selected.id === 'keyboard' || selected.id === 'cloud75') ? '云雀多少钱？' : '晨雾多少钱？')
+  else if (!selected.rundown && !fixed && chatHelper.checked) questions.unshift((selected.id === 'keyboard' || selected.id === 'cloud75') ? '云雀多少钱？' : '晨雾多少钱？')
   if (!fixed && selected.id === 'keyboard') questions.unshift('稍后对比两款静音键盘？')
   byId('quick').replaceChildren(...questions.map(question => {
     const btn = element('button', '', question)
@@ -595,11 +607,32 @@ function reset() {
   render()
 }
 
+scenes.push(Rundowns.scene(Rundowns.example,'program-coffee'))
 scenes.forEach(s => scene.add(new Option(s.title, s.id)))
 if (cabin) {
   scene.selectedIndex = scenes.indexOf(cabin.hostMode || cabin.single || cabin.scene)
   auto.checked = false
 }
+if (new URLSearchParams(location.search).get('program') === 'coffee' || document.body.dataset.program === 'coffee') {
+  scene.value = 'program-coffee'
+  auto.checked = false
+}
+installProgramEditor(()=>sim.scene.rundown, data=>{
+  if (scene.disabled) return
+  const custom = Rundowns.scene(data,'program-local')
+  const index = scenes.findIndex(item=>item.id===custom.id)
+  if (index < 0) {
+    scenes.push(custom)
+    scene.add(new Option(custom.title,custom.id))
+  } else {
+    scenes[index] = custom
+    scene.options[index].textContent = custom.title
+  }
+  sceneChosen = true
+  scene.value = custom.id
+  auto.checked = false
+  scene.onchange()
+})
 for (const select of [author, viewer]) {
   viewers.forEach(name => select.add(new Option(name)))
   select.value = '小林'

@@ -53,7 +53,7 @@ test('interruptions and handovers preserve the beat, answers adjust the next top
   sim.release()
   sim.tick(7000)
   finishReturn(sim,/围法/)
-  assert.equal(sim.host.order[1][0],'流苏与下摆')
+  assert.equal(sim.host.order[1].title,'流苏与下摆')
   assert.equal(sim.current.step,'围法比较')
   assert.equal(sim.metrics.answered,1)
   assert.equal(sim.host.recent.length,0)

@@ -401,3 +401,34 @@ test('a named introduction and the cached answer share one clock and one complet
   await tick()
   assert(bad.failed && !bad.parts.length)
 })
+
+test('a frozen output clock fails after four seconds of active buffered time only',async t=>{
+  const {VoiceOutput}=await import('./voice.mjs')
+  const prior=global.AudioContext
+  global.AudioContext=class {
+    currentTime=0
+    state='running'
+    async resume(){}
+    async suspend(){}
+    async close(){}
+    createAnalyser(){return {connect(){}}}
+    createBuffer(){return {duration:8,getChannelData:()=>new Float32Array(2)}}
+    createBufferSource(){return {start(){},stop(){},connect(){},disconnect(){}}}
+  }
+  t.after(()=>{global.AudioContext=prior})
+  const clip=JSON.stringify({start:0,end:2,rate:24000,pcm:'AQACAA=='})+'\n{"done":true}\n'
+  const output=new VoiceOutput({'测试':clip})
+  t.after(()=>output.dispose())
+  const track=output.play('测试')
+  assert(!track.progress(10).failed)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert(!track.progress(10000).failed)
+  output.pause(true)
+  assert(!track.progress(20000).failed)
+  output.pause(false)
+  assert(!track.progress(25000).failed)
+  assert(!track.progress(28999).failed)
+  assert(track.progress(29000).failed)
+  assert.equal(track.progress(29001).played,0)
+  assert(!track.progress(29002).done)
+})

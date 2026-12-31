@@ -19,6 +19,9 @@ ASSETS = {
     "app.js",
     "simulation.js",
     "agent.js",
+    "program.js",
+    "rundown.js",
+    "editor.js",
     "room.svg",
     "studio.css",
 }

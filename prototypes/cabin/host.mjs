@@ -1,3 +1,4 @@
+import program from '../studio/program.js'
 import { PointMemory } from './points.mjs'
 
 // One scarf, with an offline rehearsal and an optional text-only model.
@@ -197,33 +198,17 @@ export function cabinHost(scene) {
   }
 }
 
-class Host {
+class Host extends program.ProgramHost {
   constructor(goal,scene) {
+    super({
+      topics:sections.map(([title,,,lines],i)=>({title,lines,extra:extras[i],back:returns[title]})),
+      invitations,briefReturns,openingStep:'雪屋开场',openingReturn:returns['雪屋开场'],
+      duration:600,topicSeconds:100,lineSeconds:12.5
+    })
     this.scene = scene
-    this.order = sections.slice()
     this.prioritize(goal,0)
-    this.index = 0
-    this.count = 0
-    this.recent = []
     this.points = new PointMemory()
     this.alternatives = 0
-    this.opened = false
-    this.pending = null
-    this.intro = null
-    this.introDone = false
-    this.resume = false
-    this.invitedAt = -Infinity
-    this.invitations = this.shortReturns = 0
-  }
-
-  returnLine(time) {
-    if (this.ended(time/1000) || time >= 596000) return ''
-    const topic = this.intro && !this.introDone ? '雪屋开场' : this.order[this.index][0]
-    if (time-this.invitedAt < 90000 || time >= 590000) {
-      return {lead:'',text:briefReturns[this.shortReturns++ % briefReturns.length]}
-    }
-    this.invitedAt = time
-    return {lead:invitations[this.invitations++ % invitations.length],text:returns[topic]}
   }
 
   replyLead(name,question,group) {
@@ -231,28 +216,15 @@ class Host {
   }
 
   prioritize(text,position) {
-    const n = this.order.indexOf(pick(text))
+    const title = pick(text)?.[0]
+    const n = this.order.findIndex(topic=>topic.title===title)
     if (n > position) this.order.splice(position,0,...this.order.splice(n,1))
   }
 
-  facts(item) {
-    return this.count >= item[3].length ? extras[sections.indexOf(item)] : item[3]
-  }
-
-  // Project completion onto a copy. Interruptions must never commit the queued beat.
-  preview(turn, end, goal, plan) {
-    const next = Object.assign(Object.create(Host.prototype),this,{
-      order:this.order.slice(),recent:this.recent.slice(),points:new PointMemory(this.points)
-    })
-    next.heard(turn,turn.letters.join(''))
-    next.completed(turn,end)
-    if (next.ended(end/1000)) return null
-    const draft = next.propose({time:end/1000,goal,plan,messages:[]})
-    return {next,draft}
-  }
-
-  ended(seconds) {
-    return seconds >= 600 || this.index >= this.order.length
+  fork() {
+    const next = super.fork()
+    next.points = new PointMemory(this.points)
+    return next
   }
 
   get memory() {
@@ -262,51 +234,13 @@ class Host {
 
   heard(turn,spoken) {
     if (turn.returning) return
-    // Repeating the question does not count as explaining its selling point.
     this.points.heard(spoken.slice(turn.lead?.length || 0),this.recent.length)
-    if (turn.step && spoken.length >= 3) {
-      this.opened = true
-      this.resume = true
-    }
-  }
-
-  defer(turn, spoken) {
-    if (!turn.step || turn.isReply) return
-    const full = turn.letters.join('')
-    const rest = full.slice(spoken.length)
-    if (turn.step === '雪屋开场') {
-      if (!turn.track?.video || turn.track.replaced) {
-        if (rest.trim()) this.intro = rest
-        else this.introDone = true
-      }
-      return
-    }
-    if (!rest.trim()) return
-    this.pending = { text:rest, original:this.pending?.original || full }
+    super.heard(turn,spoken)
   }
 
   completed(turn,time) {
-    if (turn.step === '雪屋开场') {
-      this.introDone = true
-      return true
-    }
-    if (turn.isReply) {
-      this.resume = true
-      this.prioritize(turn.question,this.index+1)
-      return false
-    }
-    const item = this.order[this.index]
-    if (!item || turn.step !== item[0]) return false
-    this.resume = false
-    this.points.used.add(this.fact)
-    this.recent.push(this.pending?.original || turn.letters.join(''))
-    this.pending = null
-    this.count++
-    const limit = item[3].length + (this.continuous ? extras[sections.indexOf(item)].length : 0)
-    if (time < (this.index+1)*100000 && this.count < limit) return false
-    this.index++
-    this.count = 0
-    return true
+    if (turn.step && turn.step === this.order[this.index]?.title) this.points.used.add(this.fact)
+    return super.completed(turn,time)
   }
 
   // Reject an overused aside before TTS, without spending a second model request.
@@ -318,30 +252,13 @@ class Host {
     return text
   }
 
-  propose(input) {
-    const action = (summary,...calls) => ({summary,calls})
-    const question = input.messages[0]
+  compose(input,section,question) {
     const query = question?.text || ''
     const view = requestedShot(query)
     const lookup = view ? query.replace(/\s/gu,'') : query
     const reply = this.scene.replies.find(([pattern])=>pattern.test(lookup))?.[1]
-    const section = this.order[this.index]
-    // Fast speech leaves room for viewers. A message wakes the host immediately.
-    const gap = this.index*100 + this.count*12.5 - input.time
-    if (!this.continuous && !question && gap > 0 && !this.resume) {
-      return action('等观众提问',{name:'yield_control',wake_after:gap})
-    }
-    const plan = this.order.map(row=>row[0])
-    if (this.intro) plan.unshift('雪屋开场')
-    const calls = input.plan.join('/') === plan.join('/') ? [] : [{name:'update_plan',steps:plan}]
-    if (!question && this.intro && !this.introDone) {
-      return action('雪屋数字人开场',...calls,{name:'speak',step:'雪屋开场',text:this.intro})
-    }
-    if (!question && this.pending) {
-      return action('接回未讲完的内容',...calls,{name:'speak',step:section[0],text:this.pending.text})
-    }
-    const step = question ? null : section[0]
-    const fact = question ? null : this.points.select(this.facts(section),this.recent.length)
+    const fact = question ? null : this.points.select(
+      this.count < section.lines.length ? section.lines : section.extra,this.recent.length)
     const angle = pick(query)
     let text
     if (question) {
@@ -354,10 +271,9 @@ class Host {
       const opening = !this.opened && !this.resume ? '大家好，今天一起试试这条驼色格纹围巾。' : ''
       text = opening + fact
     }
-    calls.push({name:'speak',text,step,reply_to:question?.ids || []})
-    const result = action(question ? '优先回答围巾提问' : '继续'+step,...calls)
-    if (input.time < 600 && !sensitive.test(query) && !(reply && view)) {
-      result.brief = {goal:input.goal, focus:step || '回答观众', question:query,
+    const result = {text}
+    if (input.time < this.duration && !sensitive.test(query) && !(reply && view)) {
+      result.brief = {goal:input.goal, focus:question ? '回答观众' : section.title, question:query,
         detail:question ? reply || angle?.[3][0] || '' : this.points.brief(fact,this.recent.length),
         previous:this.recent.slice(-3), resume:this.resume}
     }

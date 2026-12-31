@@ -6,6 +6,18 @@ Phase 0 只有可安装的 Python 包和 [ChatMessage](../src/openlive/contracts
 `author` 和 `text` 均为非空白字符串，保留原文，创建后不可修改。
 `dataclasses.asdict` 得到同名字段，可用标准库 JSON 往返。消息不含平台、模型或调度信息。
 
+## Studio 原型的共用主持流程
+
+浏览器原型与上面的 Python 包分开运行。[ProgramHost](../prototypes/studio/program.js) 处理主题排序、播完计数、
+提问后的过渡和未讲完的余句。AgentSimulation 以实际播放进度推进，提前准备下一段时只操作副本。
+接管和问答不消耗讲稿段落。每场新建主持状态，沿用 speak、update_plan 和 yield_control。
+
+[本地节目单](../prototypes/studio/rundown.js) 把校验后的纯数据变成场景，提供逐段讲稿、预设回答和提示卡。
+[编辑器](../prototypes/studio/editor.js) 只在用户选择时保存节目数据，打开本机副本与导入文件走同一校验。
+[雪屋](../prototypes/cabin/host.mjs) 继续独立处理围巾卖点记忆、镜头、录制开场和模型请求。
+节目单不能指定服务地址、工具或媒体路径。普通商品场继续使用原有决策路径。
+详见 [STUDIO-01](tasks/studio-01-programs.md)。
+
 ## 目标结构（以下均为计划）
 
 采用模块化单体。一个 Python 进程负责单房间业务，通过进程内调用和 asyncio 任务协作。

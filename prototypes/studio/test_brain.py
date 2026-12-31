@@ -317,7 +317,7 @@ class LocalStudioTests(unittest.TestCase):
             ) as client,
             patch.object(llm, "post") as post,
         ):
-            for asset in ("/library.js", "/desk.js"):
+            for asset in ("/library.js", "/desk.js", "/program.js", "/rundown.js", "/editor.js"):
                 self.assertEqual(client.get(asset).status_code, 200)
             self.assertEqual(client.get("/research.py").status_code, 404)
             post.return_value = {"choices": [{"message": {"content": json.dumps(DECISION)}}]}

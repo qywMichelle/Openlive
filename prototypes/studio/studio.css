@@ -439,3 +439,50 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   max-width:min(58cqw,103cqh);
 }
 #snowControls #cabinPresence { border:1px solid #d9bfae }
+
+/* A local programme draft lives alongside, never on top of, an active room. */
+#programEdit, .editorTools button, #addTopic, #addQuestion {
+  color:#5936c9; padding:8px 12px; border-radius:9px; background:#f1edff; font-size:13px
+}
+#programEdit:disabled, #programEditor button:disabled { opacity:.56 }
+#programEditor { padding:0; width:min(680px,94%); max-height:90dvh }
+#programEditor[open] { display:flex; flex-direction:column }
+.editorTop { padding:20px 24px 16px; border-bottom:1px solid var(--line) }
+#programEditor p { font-size:13px; line-height:1.5; margin:5px 0 12px }
+.editorTools, .editorBottom, .cueFields { display:flex; gap:9px; align-items:center }
+.editorTools { flex-wrap:wrap }
+.editorTools button { padding:6px 10px }
+#programLibrary[hidden] { display:none }
+#programLibrary { margin-top:14px }
+#programSaved { flex:1; min-width:0; padding:6px; border-radius:8px; border:1px solid var(--line) }
+#programDelete { color:#9c3944; background:#fff1f2 }
+.editorBody { padding:0 24px 20px; overflow:auto; overscroll-behavior:contain }
+.editorBody label { display:block; margin-top:12px; color:#55566b; font-size:13px }
+.editorBody input:not([type=checkbox]), .editorBody textarea {
+  display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 11px;
+  border:1px solid #dedee9; background:white; color:var(--ink); border-radius:8px; font-size:14px; line-height:1.55
+}
+.editorBody textarea { font:inherit; font-size:14px; line-height:1.65; resize:vertical }
+.editorBody input[type=checkbox] { margin-left:10px; accent-color:var(--violet) }
+.editorBody details { margin:10px 0; padding:12px 14px; background:#f7f7fb; border-radius:12px }
+.editorBody details[open] { background:#f6f4ff }
+.editorBody summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; padding-right:48px }
+.editorBody details button { float:right; margin-top:-22px; font-size:13px; color:#9c3944 }
+.cueFields>label { flex:1; min-width:0 }
+.cueFields>label:last-child { flex:1.65 }
+.editorBottom { justify-content:space-between; padding:14px 24px; border-top:1px solid var(--line); color:var(--gray); font-size:13px }
+#programEditor .primary { width:auto; flex:none }
+#programStatus.warning { color:#ae2740 }
+#programCard { position:absolute; z-index:1; right:4%; top:26%; width:29%; padding:2% 2.5%;
+  color:#30254c; border-radius:12px; background:#fffdf7f5; box-shadow:0 8px 30px #180e382e;
+  font-size:clamp(11px,2cqw,24px); overflow-wrap:anywhere; pointer-events:none }
+#programCard small { font-weight:600; color:#6547b6 }
+#programCard strong { display:block; font-size:1.3em; margin:.25em 0 }
+#programCard span { color:#57536b }
+@media(max-width:650px) {
+  .heading .selector { max-width:100% }
+  .editorTop, .editorBottom { padding:12px 14px }
+  .editorBody { padding:0 14px 14px }
+  .cueFields { display:block }
+  #programCard { top:30%; width:32%; max-height:43%; overflow:auto }
+}

@@ -160,7 +160,11 @@ def test_standalone_and_webide_integration(tmp_path, monkeypatch):
     import runpy
 
     scripts = Path(__file__).resolve().parents[1] / "scripts"
-    page = runpy.run_path(str(scripts / "export_studio.py"))["standalone"]()
+    standalone = runpy.run_path(str(scripts / "export_studio.py"))["standalone"]
+    page = standalone()
+    assert 'data-program="coffee"' not in page
+    assert standalone(coffee=True) == page.replace("<body>", '<body data-program="coffee">')
+    assert "class ProgramHost" in page and "function installProgramEditor" in page
     assert "<script src=" not in page and "data:image/svg+xml;base64," in page
     assert "X-Studio-Session" not in page
     (tmp_path / "studio.html").write_text(page)

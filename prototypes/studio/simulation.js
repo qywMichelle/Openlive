@@ -176,7 +176,7 @@ class Simulation {
 
   advance() {
     this.time += 50
-    while (this.auto && this.time >= autoTimes[this.cue]) {
+    while (this.auto && this.cue < this.scene.questions.length && this.time >= autoTimes[this.cue]) {
       this.send(viewers[this.cue + 1], this.scene.questions[this.cue])
       this.cue++
     }

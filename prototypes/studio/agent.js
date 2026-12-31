@@ -74,7 +74,7 @@ class AgentSimulation extends BaseSimulation {
     super(scene, auto)
     this.goal = validText(goal, 160) ? goal.trim() : defaultGoal(this.scene)
     this.host = scene?.makeHost?.(this.goal)
-    this.decide = decide
+    this.decide = scene?.rundown ? null : decide
     this.reconnecting = false
     this.retryNext = false
     this.failureReason = ''
@@ -99,7 +99,7 @@ class AgentSimulation extends BaseSimulation {
     this.wakeAt = null
     this.notBefore = this.observed = this.serial = this.batch = 0
     this.products = this.scene.products || Shelf.products(this.scene.title)
-    this.desk = new AssistantDesk(this.scene.title, decide ? assist : null)
+    this.desk = new AssistantDesk(this.scene.title, this.decide ? assist : null)
     this.helper = chatEnabled && (!this.host || this.scene.helperAnswer)
       ? new ChatTools.ChatHelper(this.scene.title, this.scene.helperAnswer) : null
     this.lastAudienceTime = 0
@@ -159,7 +159,7 @@ class AgentSimulation extends BaseSimulation {
   useLocal(code) {
     const reasons = { timeout: '模型响应超时', auth: this.host ? '模型鉴权失败，请核对服务地址与密钥后重启' : '调试授权失效', network: '模型服务连接失败',
       limited: '模型服务限流', format: '模型返回格式异常', invalid: '请求未通过校验', tools: '模型操作全部被拒绝' }
-    // Spend just the next normal cabin request, never replay the failed message.
+    // Spend just the next normal narration request, never replay the failed message.
     this.retryNext = !!(this.host && this.decide && !this.failed && !this.reconnecting &&
       ['network','timeout','format'].includes(code))
     this.failureReason = Object.hasOwn(reasons, code) ? reasons[code] : reasons.network
@@ -339,7 +339,7 @@ class AgentSimulation extends BaseSimulation {
       this.think(this.wakeReason, this.wakePreparing)
       return
     }
-    if (this.host) return this.prepareCabin()
+    if (this.host) return this.prepareProgram()
     const line = this.current
     if (!line || this.manual || this.thinking || this.prepared || this.wakeAt !== null ||
         line.considered || line.waitAfter || this.time < this.notBefore) return
@@ -384,7 +384,7 @@ class AgentSimulation extends BaseSimulation {
   }
 
   // One muted preview, only once the audio timeline of the current turn is known.
-  prepareCabin() {
+  prepareProgram() {
     const line = this.current
     if (!line?.visible || !this.voice?.prepare || this.manual || this.thinking || this.ahead ||
         line.considered || this.reconnecting || this.queue.some(m=>this.needsSpeech(m))) return
@@ -395,7 +395,7 @@ class AgentSimulation extends BaseSimulation {
     if (!preview) return
     const {next,draft} = preview
     const speech = draft.calls.find(c=>c.name==='speak')
-    if (!speech || speech.step === '雪屋开场') return
+    if (!speech || speech.step === this.host.openingStep) return
     const slot = this.ahead = {
       key:JSON.stringify([draft.brief,speech.step,speech.text]),
       controller:new AbortController(), voice:this.voice
@@ -916,10 +916,9 @@ class AgentSimulation extends BaseSimulation {
       const entry = super.finish(reason)
       if (!this.manual && this.host) {
         this.host.heard(turn,entry.spoken)
-        this.memory = this.host.memory
       }
       if (this.host && !this.manual && !completed && turn.step &&
-          (reason === '自然插话' || this.host.pending || turn.step === '雪屋开场')) {
+          (reason === '自然插话' || reason === '停止发言' || this.host.pending || turn.step === this.host.openingStep)) {
         this.host.defer(turn,entry.spoken)
       }
       Object.assign(entry, { reason, step: turn.step, manual: this.manual, authors: turn.authors })
@@ -954,6 +953,7 @@ class AgentSimulation extends BaseSimulation {
         if (finished && turn.step && !this.done.includes(turn.step)) this.done.push(turn.step)
       }
     }
+    if (turn && this.host && !this.manual) this.memory = this.host.memory
     if (this.manual || this.thinking || reason === '停止发言') return
     if (reason === '语音中断') {
       this.park('语音中断，已保留待答')

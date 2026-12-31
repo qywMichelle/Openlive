@@ -3,6 +3,34 @@
 本版让小麦用中文口播，3D 形象会眨眼、呼吸，随播放音量开合嘴巴。先用离线 Agent 即可试播，
 无需密钥。直接打开 index.html 或导出的单页仍可使用字幕版。所有模式都不推流。键盘和咖啡为模拟商品，围巾只演示搭配，不提供售价或购买承诺。
 
+## 通用节目单试播
+
+打开 Studio 并选择「节目单 · 手冲咖啡练习室」，或在服务地址后加 `?program=coffee`。原来的咖啡商品场仍然独立。
+开播前点「编辑节目单」，可直接改示例，也可点「新建」。每行一段讲解，填好弹幕后接回主题的话，点「载入试播间」再开播。
+如需反复使用，在编辑器点「存到本机」。下次回到同一浏览器和地址，在编辑器选中已存节目，点「打开」再载入。
+同名覆盖和删除需要确认。节目单按浏览器来源保存，清理站点数据、无痕窗口退出或更换端口后可能无法取回，重要稿件请另存 JSON。
+加载、试播和关闭编辑器均不自动保存。每页只有一个自定义试播位置，开播和暂停期间不可切换节目。
+
+- 节目单 v1 包含名称 title、目标 goal、1 至 8 个 topics 和 0 至 12 条 questions。单个 JSON 文件最多 128 KiB。
+  每个主题有 title、1 至 12 条不重复的 lines 和过渡语 back。可加一张 card，包含提示词 cue、标题 heading 和内容 note。
+  提示词必须出现在讲稿里。说到时展示，切换到弹幕或结束本段后收起。
+- 每条问答写 ask 和 answer。匹配会忽略大小写、空白和常用问号、逗号、句号、感叹号。
+  未命中时提示需要核实。勾选 written 后，开启的小助手可以补答重复或久等的公开问题。人工请求优先。
+- 新节目走本地讲稿和预设问答，不启用联网检索、外部文字模型或雪屋数字人。可用本机语音或字幕。
+  语音播放时钟停滞四秒后走中断处理，避免无限等待。已开口的问答会保留待处理状态。
+
+在仓库根目录执行以下命令即可导出独立字幕页，直接用浏览器打开。默认导出不加 `--coffee` 时保留普通入口。
+单页不打包已保存的节目、语音、私人素材或服务配置。
+
+```sh
+mkdir -p dist
+python3 scripts/export_studio.py --coffee > dist/OpenLive-Programs.html
+```
+
+如需本机语音，先按下文配置 Kokoro，再运行
+`prototypes/studio/.venv/bin/python -B prototypes/studio/local.py --llm offline --voice kokoro --models-dir "$MODELS"`，
+打开 <http://127.0.0.1:8113/?program=coffee>。
+
 ## 雪屋试播与离线打包
 
 SYNC-03 先验收一场围巾讲解。雪屋有五章、原图特写、三维围法、可选 VRM 讲解员和本地视频。本场选择离线 Agent 或固定讲稿，切入时退出在线决策。普通房间仍可选配外部模型。未授权的图片、模型、录音和打包结果不得提交或上传。
@@ -330,7 +358,7 @@ python3 local.py
 ## Cowork 兼容
 
 可选中转模式沿用单进程 SSO 配对与原有 QS 配置。开发机上保留同目录的 `llm.py` 和 `worker.py`。部署包根目录仅使用 `relay/` 中的文件，`web/` 下放
-`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`agent.js` 和 `app.js`。
+`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`program.js`、`rundown.js`、`editor.js`、`agent.js` 和 `app.js`。
 开发机端的 `llm.py`、`worker.py`、`local.py`、`research.py` 和凭据不得进入部署包。中转服务必须置于可信身份网关后。
 
 先升级中转与 worker，再启用新版页面。开发机启动器需提供 `OPENLIVE_STUDIO_URL`、

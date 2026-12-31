@@ -1,6 +1,12 @@
-# OpenLive v0.9 · 雪屋答后过渡与文字小助手
+# OpenLive v0.9 · 本地节目单与共用主持流程
 
-2026-12-30。Mac 当前试播为 .worktrees/ava-28 的 feat/ava-28-cabin-return，基于 721da60。仅本地，未推送或合并 main，旧窗口保留。
+2026-12-31。Mac 工作区 .worktrees/studio-01，分支 feat/studio-01-programs。基线为已推送至 feat/ava-28-cabin-return 的 ae95aba。STUDIO-01 仅在本地，未推送或合入 main。
+
+## STUDIO-01 本地节目单
+
+- [8131 通用试播](http://127.0.0.1:8131/?host=1&program=coffee&opening=coat)和旧版 8130 并存。本机「启动OpenLive-节目单.command」可重开。选编辑节目单可建新场、手动保存到当前浏览器、导出或导入。刷新后需打开保存的节目再载入。新节目仅走讲稿和已配置问答，雪屋独立使用自己的素材与可选文字服务。
+- [架构说明](docs/ARCHITECTURE.md)和[任务验收](docs/tasks/studio-01-programs.md)记录边界及复验方法。401 项测试、Ruff、私有构建和 Chrome 咖啡、雪屋、空白新建与本机保存通过。使用本地 Kokoro 和无声输出，未验收扬声器听感、真实 DeepSeek 和 GPU。
+- 启动器、素材、模型和离线导出只保留在 Mac。下一步建议先做节目单的本地图片绑定，沿用播放进度驱动展示。
 
 ## AVA-28 雪屋答后过渡与文字小助手
 

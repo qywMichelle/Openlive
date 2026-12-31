@@ -64,6 +64,7 @@ export class VoiceOutput {
     this.paused = paused
     this.watchContext()
     const track = this.active
+    if (track) track.lastAudioTime = undefined
     const action = paused ? this.context.suspend() : this.context.resume()
     action.catch(() => track?.fail())
   }
@@ -231,9 +232,20 @@ class SpeechTrack {
     return part?.ready ? part.visual?.frame(now - part.start) : null
   }
 
-  progress() {
+  progress(wallMs = performance.now()) {
     const now = this.stoppedAt ?? this.output.context.currentTime
     const part = this.parts.find(p => p.until > now)
+    // Some devices report "running" with a frozen Web Audio clock.
+    // Don't charge synthesis time, paused time or a muted preview.
+    if (!part || this.output.paused || this.silent || this.stoppedAt != null) {
+      this.lastAudioTime = undefined
+    } else if (now !== this.lastAudioTime) {
+      this.lastAudioTime = now
+      this.advancedAt = wallMs
+    } else if (wallMs-this.advancedAt >= 4000) {
+      this.failed = true
+      this.stop()
+    }
     if (this.frames && this.stoppedAt == null) {
       for (const p of this.parts) {
         if (p.visual && (p.until <= now || (p.start <= now && !p.ready))) this.releaseFrames(p)

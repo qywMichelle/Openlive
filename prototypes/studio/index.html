@@ -39,6 +39,7 @@
     <label class="selector"><svg><use href="#layers"/></svg>
       <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
     </label>
+    <button id="programEdit"><svg><use href="#book"/></svg>编辑节目单</button>
     <label class="switch"><input type="checkbox" id="auto" checked>自动弹幕</label>
   </div>
   <label class="goal" id="goalRow">
@@ -64,6 +65,7 @@
         <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
           <button aria-label="放大画面" id="zoom" title="放大画面"><svg><use href="#expand"/></svg></button>
         </div>
+        <aside id="programCard" hidden><small></small><strong></strong><span></span></aside>
         <div id="subtitle"><svg><use href="#wave"/></svg><span></span></div>
       </div>
       <div id="shots" role="group" aria-label="商品镜头" hidden>
@@ -239,10 +241,42 @@
   <p>结束后可查看本场记录。重新开播、切换模式或场景会清空记录。</p>
   <button class="primary">知道了</button></form>
 </dialog>
+<dialog id="programEditor" aria-labelledby="editorTitle">
+  <div class="editorTop">
+    <div class="row"><h2 id="editorTitle">编辑节目单</h2><button id="programClose" aria-label="关闭节目单">×</button></div>
+    <p>试播不会自动保存。点「存到本机」可在此浏览器重开，跨设备请导出 JSON。</p>
+    <div class="editorTools">
+      <button id="programNew">新建</button><button id="programSample">咖啡示例</button>
+      <button id="programSave">存到本机</button>
+      <input type="file" accept=".json,application/json" id="programFile" hidden>
+      <button id="programImport">导入 JSON</button><button id="programExport">导出 JSON</button>
+    </div>
+  </div>
+  <div class="editorBody">
+    <div id="programLibrary" class="editorTools" hidden>
+      <select id="programSaved" aria-label="本机节目单"></select>
+      <button id="programLoad">打开</button><button id="programDelete">删除</button>
+    </div>
+    <label>节目名称<input id="programTitle" maxlength="20" placeholder="例如，周末读书会"></label>
+    <label>本场目标<input id="programGoal" maxlength="160" placeholder="写入主题名，可优先讲该主题"></label>
+    <h3>讲解主题</h3><div id="programTopics"></div>
+    <button id="addTopic">＋ 添加主题</button>
+    <h3>常见问答</h3>
+    <p>只匹配预设问题，忽略空格及常见标点。勾选后小助手可文字补答。</p>
+    <div id="programFaq"></div><button id="addQuestion">＋ 添加问答</button>
+  </div>
+  <div class="editorBottom">
+    <span id="programStatus" role="status"></span>
+    <button class="primary" id="programApply">载入试播间</button>
+  </div>
+</dialog>
 <script src="simulation.js"></script>
 <script src="library.js"></script>
 <script src="desk.js"></script>
 <script src="helper.js"></script>
+<script src="program.js"></script>
+<script src="rundown.js"></script>
+<script src="editor.js"></script>
 <script src="agent.js"></script>
 <script src="app.js"></script>
 </body>

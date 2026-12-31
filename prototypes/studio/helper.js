@@ -62,6 +62,7 @@ class ChatHelper {
   }
 
   observe(message) {
+    if (message.urgent) return
     const key = questionKey(message.text)
     if (this.answers ? !this.answers(key) : !publicQuestion(message.text)) return
     const last = this.topics.get(key)
@@ -77,6 +78,7 @@ class ChatHelper {
   }
 
   eligible(message, time) {
+    if (message.urgent) return false
     const group = this.topics.get(questionKey(message.text))
     if (this.waiting.has(message)) return true
     if (!group) return false
