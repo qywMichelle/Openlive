@@ -1,11 +1,17 @@
-# OpenLive v0.9 · 雪屋接入 MaaS
+# OpenLive v0.9 · 节目单可选 DeepSeek 主持
 
-2026-12-31。当前文字服务位于 .worktrees/studio-02，分支 feat/studio-02-maas，基于 STUDIO-01 的 166126b。本地工作，未推送或合并 main。以下旧版有关 8122 的记录仅为历史。
+2026-12-31。当前试播在 .worktrees/studio-03，分支 feat/studio-03-program-maas，基于 0e8b2ce。本地提交，未推送或合并 main。
+
+## STUDIO-03 · 节目单 AI
+
+- [8132 节目单 AI](http://127.0.0.1:8132/?program=coffee) 在本机运行。「启动OpenLive-节目单AI.command」可重开，密钥只在终端隐藏输入。开播前主动打开 DeepSeek 主持。自选三种语气，改写讲稿并匹配问答，答案来自本地。换场恢复原稿。
+- 旧 8131 本地节目单、8122 雪屋和 8130 保留。浏览器节目库按端口隔离。新入口不依赖雪屋资产，无空闲模型请求。详见 [任务复验](docs/tasks/studio-03-program-maas.md) 和 [使用说明](prototypes/studio/README.md)。
+- 419 项本机回归与 Ruff 通过。Chrome 实测语义问答及原句续讲，三种语气用公开示例复验。无声输出，未验收长场听感和 GPU。下一步建议把本地图片绑定到节目单提示卡。
 
 ## STUDIO-02 雪屋文字服务
 
 - [8122 雪屋](http://127.0.0.1:8122/?host=1&opening=coat&qs=1) 已从停止的 QS 离线部署换到 MaaS deepseek-v4.1-flash-1214。原 8130 和 8131 的雪屋模式继续转发至 8122。使用本机「启动OpenLive-MaaS.command」重开，按提示隐藏输入密钥。无定时保活。
-- [任务和验收](docs/tasks/studio-02-maas.md)记录请求边界、404 项本地回归、原入口问答和浏览器真实讲解验证。私有素材、语音与启动器留在 Mac。通用节目单继续使用本地稿件。下一步可单独评估节目单的可选模型模式。
+- [任务和验收](docs/tasks/studio-02-maas.md)记录请求边界、404 项本地回归、原入口问答和浏览器真实讲解验证。私有素材、语音与启动器留在 Mac。此端口的通用节目单仍使用本地稿件。
 
 ## STUDIO-01 本地节目单
 

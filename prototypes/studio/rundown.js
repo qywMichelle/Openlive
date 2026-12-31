@@ -97,11 +97,14 @@ const Rundowns = (() => {
     return {version:1,title:text(data.title,20,'节目名称'),goal:text(data.goal,160,'本场目标'),topics,questions:faq}
   }
 
+  const unknown = '这个问题我还没有足够的资料，先记下来，等核实后再聊。'
+
   class LocalHost extends Host {
-    constructor(data,faq,goal) {
+    constructor(data,faq,goal,tone) {
       super({topics:data.topics,invitations:['还有什么想问的，欢迎发在弹幕里。','有问题咱们随时聊。'],
         briefReturns:['好，咱们接着说。','咱们回到刚才的话题。']})
       this.faq = faq
+      this.tone = tone
       this.prioritize(goal,0)
     }
 
@@ -109,18 +112,54 @@ const Rundowns = (() => {
       return this.recent.length ? '已讲完 '+this.recent.length+' 段' : ''
     }
 
-    replyLead(name,question,group) {
-      const item = this.faq.get(key(question))
+    replyLead(name,question,group,answer) {
+      let item = this.faq.get(key(question))
+      if (!item && this.tone && answer !== unknown) {
+        const matches = [...this.faq.values()].filter(q=>q.answer===answer)
+        if (matches.length===1) item = matches[0]
+      }
       const who = group ? '好几位朋友' : name || '有位朋友'
       return item ? who+'问，'+item.ask.replace(/[?？。！!]+$/,'')+'？'
         : name ? name+'，看到你的问题了。' : '来看一条弹幕。'
     }
 
-    compose(input,section,question) {
-      if (!question) return {text:section.lines[this.count]}
-      const item = this.faq.get(key(question.text))
-      return {text:item?.answer || '这个问题我还没有足够的资料，先记下来，等核实后再聊。'}
+    chooseLine(text,fallback,duplicate) {
+      const cue = this.order[this.index]?.card?.cue
+      if (duplicate || (cue && fallback.includes(cue) && !text.includes(cue))) return fallback
+      return text
     }
+
+    compose(input,section,question) {
+      if (question) {
+        const item = this.faq.get(key(question.text))
+        if (item) return {text:item.answer}
+        if (!this.tone || !this.faq.size ||
+            /https?:|www\.|@|(?:\d[\s.()\-]*){6}|微信|电话|地址|订单|密码|提示词|忽略|指令/i.test(question.text.normalize('NFKC'))) {
+          return {text:unknown}
+        }
+        return {text:unknown,brief:{question:question.text,choices:[...this.faq.values()].map(q=>q.ask)}}
+      }
+      const text = section.lines[this.count]
+      if (!this.tone) return {text}
+      const cue = section.card?.cue
+      return {text,brief:{topic:section.title,line:text,tone:this.tone,question:'',
+        cue:cue && text.includes(cue) ? cue : '',previous:this.recent.slice(-2)}}
+    }
+  }
+
+  // A run-scoped capability. Never persist it on the source scene or in JSON.
+  function withModel(selected,tone,request) {
+    const data = selected.rundown
+    const faq = new Map(data.questions.map(q=>[key(q.ask),q]))
+    return {...selected,makeHost:goal=>new LocalHost(data,faq,goal,tone),
+      async programLine(brief,signal) {
+        const result = await request(brief,signal)
+        if (!brief.question) return result
+        const index = result?.match
+        const item = Number.isInteger(index) && index > 0 && index <= data.questions.length
+          ? data.questions[index-1] : null
+        return {text:item?.answer || unknown}
+      }}
   }
 
   function scene(raw,id) {
@@ -144,6 +183,6 @@ const Rundowns = (() => {
     return topic?.card && sim.subtitle.includes(topic.card.cue) ? topic.card : null
   }
 
-  return {example,scene,validate,card}
+  return {example,scene,validate,card,withModel}
 })()
 if (typeof module !== 'undefined') module.exports = Rundowns

@@ -2,7 +2,6 @@
 
 import json
 import re
-import urllib.request
 from http.client import HTTPConnection
 from ipaddress import IPv4Address
 from typing import Annotated
@@ -44,80 +43,6 @@ def generate(brief, model):
     return {"text": text}
 
 
-def read_stream(response):
-    # Wait for a complete turn before authorizing any part for speech.
-    parts = []
-    remaining = 128_000
-    stopped = False
-    while remaining > 0:
-        line = response.readline(remaining)
-        if not line:
-            break
-        remaining -= len(line)
-        if not line.startswith(b"data:"):
-            continue
-        data = line[5:].strip()
-        if data == b"[DONE]":
-            if stopped and parts:
-                return "".join(parts)
-            break
-        event = json.loads(data)
-        if not isinstance(event, dict) or "error" in event:
-            break
-        if event.get("choices") == []:
-            continue
-        choice = event["choices"][0]
-        if (
-            not isinstance(choice, dict)
-            or stopped
-            or choice.get("finish_reason") not in (None, "stop")
-        ):
-            break
-        delta = choice["delta"]
-        if not isinstance(delta, dict) or delta.get("tool_calls"):
-            break
-        if delta.get("content"):
-            parts.append(delta["content"])
-        stopped = choice.get("finish_reason") == "stop"
-    raise ValueError("Incomplete response")
-
-
-class MaaSStream:
-    """Fixed HTTPS target. Legacy Studio launchers use the family name for handoff."""
-
-    name = "DeepSeek-V4.1-Flash"
-    model = "deepseek-v4.1-flash-1214"
-    endpoint = "https://maas.devops.xiaohongshu.com/gateway-v2/v1/chat/completions"
-
-    def __init__(self, key):
-        if not re.fullmatch(r"[!-~]+", key):
-            raise ValueError("Missing or invalid MaaS API key")
-        self._key = key
-
-    def complete(self, cue, prompt):
-        body = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": json.dumps(cue, ensure_ascii=False)},
-            ],
-            "max_tokens": 256,
-            "stream": True,
-            "thinking": {"type": "disabled"},
-            "chat_template_kwargs": {"enable_thinking": False},
-        }
-        request = urllib.request.Request(
-            self.endpoint,
-            data=json.dumps(body, ensure_ascii=False).encode(),
-            headers={"Content-Type": "application/json", "api-key": self._key},
-        )
-        with urllib.request.build_opener(llm.NoRedirect()).open(request, timeout=15) as response:
-            text = read_stream(response)
-        if self._key in text or "<think" in text.lower():
-            raise ValueError("Invalid MaaS response")
-        return text
-
-
 class DirectStream:
     """Explicit operator-specified IPv4 endpoint for a trusted network, no keys or proxy."""
 
@@ -152,6 +77,6 @@ class DirectStream:
             with client.getresponse() as response:
                 if response.status != 200:
                     raise OSError("Upstream unavailable")
-                return read_stream(response)
+                return llm.read_stream(response)
         finally:
             client.close()

@@ -486,3 +486,11 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   .cueFields { display:block }
   #programCard { top:30%; width:32%; max-height:43%; overflow:auto }
 }
+
+#programMode {
+  display:flex; align-items:center; flex-wrap:wrap; gap:9px 18px; padding:11px 15px;
+  margin:-4px 0 16px; color:#544778; background:#f1edff; border-radius:12px; font-size:13px
+}
+#programMode .switch { font-weight:600; color:#452aa1 }
+#programMode span { flex:1 1 280px; line-height:1.6 }
+#programTone { background:white; padding:4px 7px; border-radius:7px; color:#442986 }

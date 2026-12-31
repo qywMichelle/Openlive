@@ -15,6 +15,7 @@ import cabin_host
 import cabin_media
 import cabin_motion
 import llm
+import program_host
 import qs_idle
 import research
 import speech
@@ -56,6 +57,7 @@ def create_app(
     address=ADDRESS,
     cabin=False,
     cabin_model=None,
+    program_model=None,
     c4_source=None,
     frame_port=None,
     coat_source=None,
@@ -154,11 +156,13 @@ def create_app(
             warm.stop()
             return warm.status()
 
+    if program_model is not None:
+        media["programModel"] = program_model.name
     if model is not None:
         media["model"] = model.name
     if cabin and cabin_model is not None:
         media["cabinModel"] = cabin_model.name
-        if isinstance(cabin_model, cabin_host.MaaSStream):
+        if isinstance(cabin_model, llm.MaaSStream):
             media["cabinProvider"] = "maas"
             media["cabinModelId"] = cabin_model.model
     if voice:
@@ -254,6 +258,21 @@ def create_app(
             raise HTTPException(404)
         return await infer(request, worker.decide, await observation(request), model)
 
+    @app.post("/api/program/line")
+    async def program_line(request: Request):
+        if program_model is None:
+            raise HTTPException(404)
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 8192:
+                raise HTTPException(413)
+            body.extend(chunk)
+        try:
+            brief = program_host.BRIEF.validate_json(body)
+        except ValidationError:
+            raise HTTPException(422, "Invalid program brief") from None
+        return await infer(request, program_host.generate, brief, program_model)
+
     @app.post("/api/cabin/line")
     async def cabin_line(request: Request):
         provider = cabin_model or model
@@ -344,6 +363,9 @@ def main(argv=None):
     group.add_argument(
         "--cabin-maas", action="store_true", help="Use MaaS DeepSeek for cabin speech text only"
     )
+    group.add_argument(
+        "--program-maas", action="store_true", help="Enable MaaS only for opted-in rundowns"
+    )
     group.add_argument("--llm", choices=("offline", "qs", "openai-compatible"))
     group.add_argument(
         "--deepseek", dest="llm", action="store_const", const="qs", help="Alias for --llm qs"
@@ -399,21 +421,24 @@ def main(argv=None):
     try:
         if (args.cabin_direct or args.cabin_qs or args.cabin_maas) and not args.cabin:
             parser.error("Cabin providers require --cabin")
-        cabin_model = None
+        cabin_model = program_model = None
         if args.cabin_qs:
             cabin_model = configured_model("qs", args.voice)
-        elif args.cabin_maas:
+        elif args.cabin_maas or args.program_maas:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", getpass.GetPassWarning)
                 try:
                     key = getpass.getpass("MaaS API key (hidden): ")
                 except (getpass.GetPassWarning, EOFError):
                     parser.error("MaaS requires a terminal with hidden input")
-            cabin_model = cabin_host.MaaSStream(key)
+            if args.program_maas:
+                program_model = llm.MaaSStream(key)
+            else:
+                cabin_model = llm.MaaSStream(key)
             del key
         elif args.cabin_direct:
             cabin_model = cabin_host.DirectStream(os.environ.get("OPENLIVE_CABIN_ADDRESS", ""))
-        model = None if cabin_model else configured_model(args.llm, args.voice)
+        model = None if cabin_model or program_model else configured_model(args.llm, args.voice)
     except ValueError as error:
         parser.error(str(error))
     if args.models_dir is not None:
@@ -428,6 +453,7 @@ def main(argv=None):
         voice=voice,
         cabin=args.cabin,
         cabin_model=warm or cabin_model,
+        program_model=program_model,
         frame_port=args.cabin_frame_port,
         coat_source=args.cabin_coat,
         presence=args.cabin_presence,

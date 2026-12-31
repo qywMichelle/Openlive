@@ -16,7 +16,7 @@ const onlineOption = brain.querySelector('[value=ai]')
 
 const smart = byId('smart'), web = byId('web')
 const chatHelper = byId('chatHelper')
-let researchAvailable = false, cabinModel = '', normalModel = ''
+let researchAvailable = false, cabinModel = '', normalModel = '', programModel = ''
 
 function assistant() {
   if (scenes[scene.selectedIndex].makeHost || scenes[scene.selectedIndex].cabin || !researchAvailable || brain.value !== 'ai' || (!smart.checked && !web.checked)) return null
@@ -52,7 +52,7 @@ byId('qsIdle')?.addEventListener('click', async () => {
 
 async function refreshBrain() {
   if (location.protocol === 'file:' || brain.disabled) return
-  let online = false, research = false, modelName = '', cabinName = ''
+  let online = false, research = false, modelName = '', cabinName = '', programName = ''
   try {
     const res = await fetch('./api/brain', { headers, cache: 'no-store', signal: AbortSignal.timeout(4500) })
     if (res.ok) {
@@ -66,11 +66,14 @@ async function refreshBrain() {
       online = info.online === true && info.agent === true
       if (typeof info.model === 'string') modelName = info.model
       if (typeof info.cabinModel === 'string') cabinName = info.cabinModel
+      if (typeof info.programModel === 'string') programName = info.programModel
       research = online && info.research === true
     }
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
-  const changed = sim.scene === cabin?.hostMode && cabinName !== cabinModel
+  const changed = sim.scene.rundown ? programName !== programModel
+    : sim.scene === cabin?.hostMode && cabinName !== cabinModel
+  programModel = programName
   cabinModel = cabinName
   researchAvailable = research
   normalModel = online ? modelName || 'Agent' : ''
@@ -82,9 +85,9 @@ async function refreshBrain() {
 }
 
 function modelOption(selected) {
-  const name = selected.rundown ? '' : selected === cabin?.hostMode ? cabinModel : normalModel
+  const name = selected.rundown ? programModel : selected === cabin?.hostMode ? cabinModel : normalModel
   onlineOption.disabled = !name || (!!selected.cabin && !selected.makeHost)
-  onlineOption.textContent = selected.rundown ? '节目单 · 仅本地' : name ? '模型 · ' + name : '模型 · 未连接'
+  onlineOption.textContent = selected.rundown && !name ? '节目单 · 仅本地' : name ? '模型 · ' + name : '模型 · 未连接'
 }
 
 let mediaRequested = false, VoiceOutput, output, unmount, voiceName
@@ -473,6 +476,14 @@ function render() {
   const live = phase === 'live', paused = phase === 'paused'
   const active = live || paused
   byId('programEdit').disabled = active
+  const programAI = brain.value === 'ai' && !!programModel && !!sim.scene.rundown
+  byId('programMode').hidden = !programModel || !sim.scene.rundown
+  byId('programAI').disabled = byId('programTone').disabled = active
+  byId('programAI').checked = programAI
+  byId('toneLabel').hidden = !programAI
+  setText('programNotice', programAI
+    ? '开播后向 MaaS 发送当前主题、讲稿片段和待匹配的弹幕与题目。答案使用节目单原文。'
+    : '当前按原稿试播。开启后可换语气讲解，也能识别同一个问题的不同问法。')
   const card = Rundowns.card(sim)
   const note = byId('programCard')
   note.hidden = !card
@@ -549,7 +560,7 @@ function render() {
     else fallback.live = waiting() ? '正在听大家的提问…' : '准备继续讲解…'
   }
   if (sim.scene.cabin) fallback.ready = '圣诞雪屋 · 驼色格纹围巾'
-  if (sim.scene.rundown) fallback.ready = sim.scene.rundown.title + ' · 本地试播'
+  if (sim.scene.rundown) fallback.ready = sim.scene.rundown.title + (programAI ? ' · ' + byId('programTone').value : ' · 本地试播')
   else if (sim.host) fallback.ready = brain.value === 'ai' ? '模型试播 · 目标和弹幕将发送给所选模型' : '雪屋自主彩排 · 本地规则与实时语音'
   if (sim.scene === cabin?.single && !audioOn.checked) fallback.ready = '仅字幕模式 · 开启视频原声与问答后可播放 C4'
   // Keep production status in the operator controls, out of the viewer captions.
@@ -576,9 +587,12 @@ function reset() {
   if ((onlineOption.disabled && brain.value === 'ai') || singleTake || (selected.makeHost && brain.value === 'mock') ||
       (selected.cabin && !selected.makeHost && brain.value === 'ai')) brain.value = 'agent'
   const choose = selected === cabin?.hostMode ? (input,signal) => decide(input,signal,'./api/cabin/line') : decide
+  const room = selected.rundown && programModel && brain.value === 'ai'
+    ? Rundowns.withModel(selected,byId('programTone').value,
+        (input,signal)=>decide(input,signal,'./api/program/line')) : selected
   const fixed = brain.value === 'mock'
   sim = fixed ? new Simulation(selected, auto.checked)
-    : new AgentSimulation(selected, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? choose : null, assistant(), chatHelper.checked, () => performance.now())
+    : new AgentSimulation(room, auto.checked, goal.value.trim() || defaultGoal(selected), brain.value === 'ai' ? choose : null, assistant(), chatHelper.checked, () => performance.now())
   if (!fixed) {
     const products = Object.entries(sim.products)
     setText('productCount', products.length + ' 款')
@@ -646,7 +660,13 @@ for (const select of [author, viewer]) {
 byId('face').replaceChildren(avatar(author.value))
 chatHelper.onchange = () => { if (sim.phase === 'ready') reset(); else render() }
 brain.onchange = () => { preferQS = false; reset() }
+byId('programAI').onchange = event => {
+  brain.value = event.target.checked && programModel ? 'ai' : 'agent'
+  brain.onchange()
+}
+byId('programTone').onchange = () => reset()
 scene.onchange = () => {
+  if (sim?.scene.rundown || scenes[scene.selectedIndex].rundown) brain.value = 'agent'
   goal.value = defaultGoal(scenes[scene.selectedIndex])
   text.value = ''
   reset()

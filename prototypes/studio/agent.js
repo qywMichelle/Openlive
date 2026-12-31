@@ -74,7 +74,7 @@ class AgentSimulation extends BaseSimulation {
     super(scene, auto)
     this.goal = validText(goal, 160) ? goal.trim() : defaultGoal(this.scene)
     this.host = scene?.makeHost?.(this.goal)
-    this.decide = scene?.rundown ? null : decide
+    this.decide = scene?.rundown ? scene.programLine || null : decide
     this.reconnecting = false
     this.retryNext = false
     this.failureReason = ''
@@ -805,7 +805,8 @@ class AgentSimulation extends BaseSimulation {
         if (this.decide && !this.failed && (
             ids.some(id => !this.pendingId(id)) ||
             (turn.speaking && repetition(text, [turn.speaking.letters.join('')])) ||
-            (!ids.length && seen === this.lastSpokenSerial && repetition(text, this.covered)) ||
+            // A rundown has already checked the rewrite. Never discard the original or a pending suffix.
+            (!this.scene.rundown && !ids.length && seen === this.lastSpokenSerial && repetition(text, this.covered)) ||
             (step && this.done.includes(step) && !ids.length))) {
           context.repeated = true
           result.detail = '已回应或已讲过，换个角度或等待新问题'
@@ -882,7 +883,7 @@ class AgentSimulation extends BaseSimulation {
     this.current.serial = this.serial
     if (!this.manual && authors.length && this.host?.replyLead) {
       const name = authors.length === 1 && studioNames.includes(authors[0]) ? authors[0] : ''
-      const lead = this.host.replyLead(name, this.current.question, authors.length > 1)
+      const lead = this.host.replyLead(name, this.current.question, authors.length > 1, text)
       this.current.lead = lead
       text = lead + text.trim()
     }

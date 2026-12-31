@@ -46,6 +46,13 @@
     <svg><use href="#book"/></svg><b>本场目标</b>
     <input id="goal" maxlength="160" autocomplete="off" placeholder="输入本场目标，留空使用场景默认目标">
   </label>
+  <div id="programMode" hidden>
+    <label class="switch"><input id="programAI" type="checkbox" autocomplete="off">DeepSeek 主持</label>
+    <label id="toneLabel" hidden>语气 <select id="programTone">
+      <option>自然聊天</option><option>简明教学</option><option>活泼互动</option>
+    </select></label>
+    <span id="programNotice"></span>
+  </div>
   <div id="researchOptions" hidden>
     <label class="switch"><input id="smart" type="checkbox" autocomplete="off">智能筛选</label>
     <span>额外调用模型分析新弹幕，可能产生费用</span>
@@ -262,7 +269,7 @@
     <h3>讲解主题</h3><div id="programTopics"></div>
     <button id="addTopic">＋ 添加主题</button>
     <h3>常见问答</h3>
-    <p>只匹配预设问题，忽略空格及常见标点。勾选后小助手可文字补答。</p>
+    <p>本地匹配忽略空格及常见标点。开启 DeepSeek 主持后也能识别相近问法。勾选后小助手可文字补答。</p>
     <div id="programFaq"></div><button id="addQuestion">＋ 添加问答</button>
   </div>
   <div class="editorBottom">

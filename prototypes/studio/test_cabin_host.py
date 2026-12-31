@@ -91,7 +91,7 @@ class CabinTests(unittest.TestCase):
             patch.object(local, "ROOT"),
             patch.object(local.speech, "kokoro"),
             patch.object(local.uvicorn, "run") as run,
-            patch.object(cabin_host.urllib.request, "build_opener") as opener,
+            patch.object(llm.urllib.request, "build_opener") as opener,
         ):
             opener.return_value.open.return_value = io.BytesIO(body + b"data: [DONE]\n")
             local.main(["--cabin", "--voice", "kokoro", "--cabin-maas", "--port", "8111"])
@@ -141,10 +141,10 @@ class CabinTests(unittest.TestCase):
     def test_maas_drops_invalid_key_and_incomplete_or_private_text(self):
         for key in ["", "bad key", "a\nb"]:
             with self.assertRaises(ValueError):
-                cabin_host.MaaSStream(key)
-        model = cabin_host.MaaSStream("fake-private-value")
+                llm.MaaSStream(key)
+        model = llm.MaaSStream("fake-private-value")
         for text in ["fake-private-value", "<think>hidden", "半句"]:
-            with patch.object(cabin_host.urllib.request, "build_opener") as opener:
+            with patch.object(llm.urllib.request, "build_opener") as opener:
                 body = stream({"delta": {"content": text}, "finish_reason": "stop"})
                 if text != "半句":
                     body += b"data: [DONE]\n"
@@ -210,7 +210,7 @@ class CabinTests(unittest.TestCase):
             if reason != "stop":
                 body += b"data: [DONE]\n"
             with self.assertRaises(ValueError):
-                cabin_host.read_stream(io.BytesIO(body))
+                llm.read_stream(io.BytesIO(body))
 
     def test_studio_handoff_keeps_only_known_statuses_and_rechecks_speech(self):
         response = Mock()

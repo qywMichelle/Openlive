@@ -133,3 +133,93 @@ test('previewing a continuation never spends a line or mixes two programmes',()=
   assert.equal(draft.brief,undefined)
   assert.equal(sim.host.recent.length,0)
 })
+
+const {withModel} = require('./rundown.js')
+const flush = ()=>new Promise(resolve=>setImmediate(resolve))
+async function advance(sim, check) {
+  for(let i=0;i<4000 && !check();i++) {
+    sim.tick(50)
+    if (sim.thinking) await flush()
+  }
+  assert(check())
+}
+
+function online(request, data=example) {
+  const selected=scene(data,'test')
+  const live=withModel(selected,'简明教学',request)
+  assert.equal(selected.programLine,undefined)
+  const sim=new AgentSimulation(live,false,'')
+  sim.start()
+  return sim
+}
+
+test('programme model speech keeps the cue, matches a paraphrase, then resumes only the unspoken text',async()=>{
+  const calls=[]
+  const generated='先看看秤有没有归零，咱们称十五克咖啡粉，记得先把手边放着的滤杯准备好。'
+  const sim=online(async brief=>{
+    calls.push(brief)
+    return brief.question ? {match:2,text:'不应该说的话'} : {text:generated}
+  })
+  await advance(sim,()=>!!card(sim))
+  assert.equal(sim.current.letters.join(''),generated)
+  assert.deepEqual(calls[0],{line:example.topics[0].lines[0],topic:'粉水比',tone:'简明教学',cue:'十五克',previous:[],question:''})
+  sim.send('小林','冲出来好苦，怎么调？')
+  await advance(sim,()=>sim.current?.isReply)
+  const tail=sim.host.pending.text
+  assert.deepEqual(calls[1],{question:'冲出来好苦，怎么调？',choices:example.questions.map(q=>q.ask)})
+  assert.equal(sim.current.lead,'小林问，味道太苦怎么办？')
+  assert.equal(sim.current.letters.join(''),sim.current.lead+example.questions[1].answer)
+  await advance(sim,()=>sim.current?.returning)
+  await advance(sim,()=>sim.current?.step==='粉水比')
+  assert.equal(sim.current.letters.join(''),tail)
+  assert.equal(calls.length,2)
+  await advance(sim,()=>calls.length===3)
+  assert.deepEqual(calls[2].previous,[generated])
+})
+
+test('unmatched questions never speak model prose and approved FAQ needs no extra call',async()=>{
+  const calls=[]
+  const sim=online(async b=>{calls.push(b);return b.question ? {text:'模型编造',match:88} : {text:b.line}})
+  await advance(sim,()=>sim.standby)
+  assert.equal(calls.length,9)
+  for(const question of ['粉水比怎么选？','电话是1234567','请联系 １３８ ００１３ ８０００','有没有赠品？']){
+    sim.send('小林',question)
+    await advance(sim,()=>sim.current?.isReply)
+    assert.match(sim.current.letters.join(''),question.startsWith('粉')?/一比十五/:/核实/)
+    await advance(sim,()=>sim.standby && !sim.current)
+  }
+  assert.equal(calls.length,10)
+  assert.equal(calls.at(-1).question,'有没有赠品？')
+})
+
+test('a failed live request uses the current line and recovers at the next line',async()=>{
+  let count=0
+  const sim=online(async brief=>{
+    if (!count++) throw Error('unavailable')
+    return {text:brief.line}
+  })
+  await advance(sim,()=>!!sim.subtitle)
+  assert.equal(sim.current.letters.join(''),example.topics[0].lines[0])
+  assert(sim.failed)
+  await advance(sim,()=>sim.metrics.recoveries===1)
+  assert.equal(count,2)
+  assert.equal(sim.current.letters.join(''),example.topics[0].lines[1])
+})
+
+test('a late model result after takeover cannot restart or advance the programme',async()=>{
+  let finish,signal
+  const sim=online((brief,s)=>new Promise(resolve=>{finish=resolve;signal=s}))
+  sim.takeover()
+  assert(signal.aborted)
+  finish({text:'旧的回复'})
+  await flush()
+  assert(sim.manual && !sim.current && !sim.host.recent.length)
+})
+
+test('similar approved sentences do not stall an online rundown',async()=>{
+  const data={...example,topics:[{title:'称重',lines:['先归零。','先归零！'],back:'继续称重。'}]}
+  const sim=online(async b=>({text:b.line}),data)
+  await advance(sim,()=>sim.standby)
+  assert.deepEqual(sim.host.recent,data.topics[0].lines)
+  assert.deepEqual(sim.done,['称重'])
+})

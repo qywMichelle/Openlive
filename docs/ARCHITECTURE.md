@@ -18,6 +18,11 @@ Phase 0 只有可安装的 Python 包和 [ChatMessage](../src/openlive/contracts
 节目单不能指定服务地址、工具或媒体路径。普通商品场继续使用原有决策路径。
 详见 [STUDIO-01](tasks/studio-01-programs.md)。
 
+[STUDIO-03](tasks/studio-03-program-maas.md) 增加可选的节目单文字服务。MaaS 流式适配在 llm.py，与雪屋共用。
+服务端通过 --program-maas 显式开放 /api/program/line，浏览器由运营者开启后才给本场主持绑定请求函数。
+[节目单处理器](../prototypes/studio/program_host.py) 只接受当前段改写或问答编号匹配，不能控制工具、播放、计划或小助手。
+弹幕匹配结果只有编号，浏览器根据本地题库还原答案。提前合成仍通过原有预备副本，续句沿用实际播出的稿件。
+
 ## 目标结构（以下均为计划）
 
 采用模块化单体。一个 Python 进程负责单房间业务，通过进程内调用和 asyncio 任务协作。
