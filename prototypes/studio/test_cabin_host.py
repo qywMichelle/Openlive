@@ -80,6 +80,78 @@ class CabinTests(unittest.TestCase):
                 self.assertNotIn(QS.key, str(payload))
                 self.assertNotIn(QS.url, str(caps))
 
+    def test_maas_only_sends_the_cabin_brief_to_the_fixed_gateway(self):
+        key = "fake-test-value"
+        body = stream(
+            {"delta": {"reasoning_content": "hidden"}},
+            {"delta": {"content": "看一下细红线。"}, "finish_reason": "stop"},
+        )
+        with (
+            patch("getpass.getpass", return_value=key) as prompt,
+            patch.object(local, "ROOT"),
+            patch.object(local.speech, "kokoro"),
+            patch.object(local.uvicorn, "run") as run,
+            patch.object(cabin_host.urllib.request, "build_opener") as opener,
+        ):
+            opener.return_value.open.return_value = io.BytesIO(body + b"data: [DONE]\n")
+            local.main(["--cabin", "--voice", "kokoro", "--cabin-maas", "--port", "8111"])
+            prompt.assert_called_once()
+            with TestClient(run.call_args.args[0], base_url=HEADERS["origin"]) as client:
+                caps = client.get("/api/brain").json()
+                self.assertEqual(caps["cabinModel"], QS.name)
+                self.assertEqual(caps["cabinProvider"], "maas")
+                self.assertEqual(caps["cabinModelId"], "deepseek-v4.1-flash-1214")
+                self.assertNotIn(key, str(caps))
+                self.assertNotIn("qsIdle", caps)
+                self.assertFalse(caps["online"] or caps["research"])
+                for path in ["/api/decide", "/api/research"]:
+                    self.assertEqual(client.post(path, headers=HEADERS, json={}).status_code, 404)
+                opener.assert_not_called()
+                response = client.post("/api/cabin/line", headers=HEADERS, json=BRIEF)
+                self.assertEqual(response.json(), {"text": "看一下细红线。"})
+                self.assertIsInstance(opener.call_args.args[0], llm.NoRedirect)
+                req = opener.return_value.open.call_args.args[0]
+                self.assertEqual(
+                    req.full_url,
+                    "https://maas.devops.xiaohongshu.com/gateway-v2/v1/chat/completions",
+                )
+                self.assertEqual(req.get_header("Api-key"), key)
+                self.assertFalse(req.has_header("Authorization"))
+                payload = json.loads(req.data)
+                self.assertEqual(payload["model"], caps["cabinModelId"])
+                self.assertEqual(payload["thinking"], {"type": "disabled"})
+                self.assertFalse(payload["chat_template_kwargs"]["enable_thinking"])
+                self.assertTrue(payload["stream"])
+                self.assertNotIn(key, str(payload))
+                self.assertEqual(json.loads(payload["messages"][1]["content"]), BRIEF)
+
+    def test_maas_requires_explicit_cabin_and_forbids_idle_pings(self):
+        with patch("getpass.getpass") as prompt, patch("sys.stderr"), patch.object(local, "ROOT"):
+            cabin = ["--cabin", "--voice", "kokoro"]
+            for flags in [
+                [],
+                [*cabin, "--cabin-qs"],
+                [*cabin, "--llm", "qs"],
+                [*cabin, "--qs-keepalive"],
+            ]:
+                with self.assertRaises(SystemExit):
+                    local.main(["--cabin-maas", *flags])
+            prompt.assert_not_called()
+
+    def test_maas_drops_invalid_key_and_incomplete_or_private_text(self):
+        for key in ["", "bad key", "a\nb"]:
+            with self.assertRaises(ValueError):
+                cabin_host.MaaSStream(key)
+        model = cabin_host.MaaSStream("fake-private-value")
+        for text in ["fake-private-value", "<think>hidden", "半句"]:
+            with patch.object(cabin_host.urllib.request, "build_opener") as opener:
+                body = stream({"delta": {"content": text}, "finish_reason": "stop"})
+                if text != "半句":
+                    body += b"data: [DONE]\n"
+                opener.return_value.open.return_value = io.BytesIO(body)
+                with self.assertRaises(ValueError):
+                    model.complete(BRIEF, "prompt")
+
     def test_cabin_qs_requires_opt_in_before_prompt(self):
         with patch("getpass.getpass") as prompt, patch("sys.stderr"):
             for flags in [[], ["--cabin-direct"], ["--llm", "qs"]]:

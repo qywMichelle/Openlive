@@ -1,6 +1,11 @@
-# OpenLive v0.9 · 本地节目单与共用主持流程
+# OpenLive v0.9 · 雪屋接入 MaaS
 
-2026-12-31。Mac 工作区 .worktrees/studio-01，分支 feat/studio-01-programs。基线为已推送至 feat/ava-28-cabin-return 的 ae95aba。STUDIO-01 仅在本地，未推送或合入 main。
+2026-12-31。当前文字服务位于 .worktrees/studio-02，分支 feat/studio-02-maas，基于 STUDIO-01 的 166126b。本地工作，未推送或合并 main。以下旧版有关 8122 的记录仅为历史。
+
+## STUDIO-02 雪屋文字服务
+
+- [8122 雪屋](http://127.0.0.1:8122/?host=1&opening=coat&qs=1) 已从停止的 QS 离线部署换到 MaaS deepseek-v4.1-flash-1214。原 8130 和 8131 的雪屋模式继续转发至 8122。使用本机「启动OpenLive-MaaS.command」重开，按提示隐藏输入密钥。无定时保活。
+- [任务和验收](docs/tasks/studio-02-maas.md)记录请求边界、404 项本地回归、原入口问答和浏览器真实讲解验证。私有素材、语音与启动器留在 Mac。通用节目单继续使用本地稿件。下一步可单独评估节目单的可选模型模式。
 
 ## STUDIO-01 本地节目单
 

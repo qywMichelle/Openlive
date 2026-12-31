@@ -5,6 +5,7 @@ import asyncio
 import getpass
 import json
 import os
+import warnings
 from http.client import HTTPException as ProtocolError
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -157,6 +158,9 @@ def create_app(
         media["model"] = model.name
     if cabin and cabin_model is not None:
         media["cabinModel"] = cabin_model.name
+        if isinstance(cabin_model, cabin_host.MaaSStream):
+            media["cabinProvider"] = "maas"
+            media["cabinModelId"] = cabin_model.model
     if voice:
         media["voice"] = voice.name
         app.post("/api/speech")(voice.speak)
@@ -337,6 +341,9 @@ def main(argv=None):
     group.add_argument(
         "--cabin-qs", action="store_true", help="Use QS for cabin host speech text only"
     )
+    group.add_argument(
+        "--cabin-maas", action="store_true", help="Use MaaS DeepSeek for cabin speech text only"
+    )
     group.add_argument("--llm", choices=("offline", "qs", "openai-compatible"))
     group.add_argument(
         "--deepseek", dest="llm", action="store_const", const="qs", help="Alias for --llm qs"
@@ -390,11 +397,20 @@ def main(argv=None):
     if not 1 <= port <= 65535:
         parser.error("Invalid loopback port")
     try:
-        if (args.cabin_direct or args.cabin_qs) and not args.cabin:
+        if (args.cabin_direct or args.cabin_qs or args.cabin_maas) and not args.cabin:
             parser.error("Cabin providers require --cabin")
         cabin_model = None
         if args.cabin_qs:
             cabin_model = configured_model("qs", args.voice)
+        elif args.cabin_maas:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                try:
+                    key = getpass.getpass("MaaS API key (hidden): ")
+                except (getpass.GetPassWarning, EOFError):
+                    parser.error("MaaS requires a terminal with hidden input")
+            cabin_model = cabin_host.MaaSStream(key)
+            del key
         elif args.cabin_direct:
             cabin_model = cabin_host.DirectStream(os.environ.get("OPENLIVE_CABIN_ADDRESS", ""))
         model = None if cabin_model else configured_model(args.llm, args.voice)

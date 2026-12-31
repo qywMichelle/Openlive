@@ -2,10 +2,12 @@
 
 import json
 import re
+import urllib.request
 from http.client import HTTPConnection
 from ipaddress import IPv4Address
 from typing import Annotated
 
+import llm
 from pydantic import BaseModel, ConfigDict, Field
 
 PROMPT = """你在雪屋直播间讲解驼色格纹围巾。只返回一段自然口语，不输出分析、动作、工具、链接或格式标记。
@@ -78,6 +80,42 @@ def read_stream(response):
             parts.append(delta["content"])
         stopped = choice.get("finish_reason") == "stop"
     raise ValueError("Incomplete response")
+
+
+class MaaSStream:
+    """Fixed HTTPS target. Legacy Studio launchers use the family name for handoff."""
+
+    name = "DeepSeek-V4.1-Flash"
+    model = "deepseek-v4.1-flash-1214"
+    endpoint = "https://maas.devops.xiaohongshu.com/gateway-v2/v1/chat/completions"
+
+    def __init__(self, key):
+        if not re.fullmatch(r"[!-~]+", key):
+            raise ValueError("Missing or invalid MaaS API key")
+        self._key = key
+
+    def complete(self, cue, prompt):
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": json.dumps(cue, ensure_ascii=False)},
+            ],
+            "max_tokens": 256,
+            "stream": True,
+            "thinking": {"type": "disabled"},
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        request = urllib.request.Request(
+            self.endpoint,
+            data=json.dumps(body, ensure_ascii=False).encode(),
+            headers={"Content-Type": "application/json", "api-key": self._key},
+        )
+        with urllib.request.build_opener(llm.NoRedirect()).open(request, timeout=15) as response:
+            text = read_stream(response)
+        if self._key in text or "<think" in text.lower():
+            raise ValueError("Invalid MaaS response")
+        return text
 
 
 class DirectStream:

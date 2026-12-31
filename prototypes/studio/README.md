@@ -280,6 +280,19 @@ unset OPENLIVE_LLM_API_KEY
   模型需要按提示返回包含 `summary`、`calls` 的 JSON 对象。智能筛选需要 JSON 数组。
   当前不解析原生 tool_calls 或流式输出，使用其他协议时需要适配器。
 
+### 雪屋互动试播 · MaaS DeepSeek
+
+在 Studio 目录准备好本机语音和雪屋构建后运行以下命令，在终端隐藏输入 MaaS 密钥。请勿把密钥放入命令行、浏览器、配置文件或日志。
+
+```sh
+.venv/bin/python -B local.py --cabin --voice kokoro --models-dir "$MODELS" --cabin-maas --port 8122
+```
+
+访问 <http://127.0.0.1:8122/?host=1&qs=1>。这里的 qs=1 是原有的开页自动选择模型开关，实际提供方由服务端启动参数决定。
+旧入口沿用 DeepSeek-V4.1-Flash 显示名。直接查询该服务的 /api/brain，可从 cabinProvider 和 cabinModelId 确认 maas 与 deepseek-v4.1-flash-1214。
+只向固定 HTTPS 网关发送讲解要点、最近讲解与问题文字，不跟随重定向。请求明确关闭思考。流式接收时仅拼接最终正文，完整结束并通过内容检查后交给语音。
+没有 QS 定时保活。退出后需重新输入密钥。自定义节目单保持本地，未开启通用决策或检索服务。旧 QS 仍可单独选用。
+
 ### 雪屋十分钟试播 · 独立 QS 入口
 
 按文首步骤构建本机雪屋，设置好 `OPENLIVE_QS_URL` 和 `MODELS`。在 Studio 目录运行以下命令，在本机终端按提示输入密钥。
