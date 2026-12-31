@@ -1,6 +1,7 @@
 import { scarfView, modelFrame, product, winter, clamp } from './display.js'
 import { snowScene, camera, indexSuffixes } from './scene.mjs'
 import { VoiceOutput } from '../studio/voice.mjs'
+import { voiceCue, programCue } from '../studio/presenter.mjs'
 import { mountAvatar } from '../studio/avatar.js'
 import { cabinHost, hostShot, readingQuestion, requestedShot } from './host.mjs'
 import { composition, installPresence } from './presence.mjs'
@@ -143,21 +144,9 @@ function hostReady(ok, detail = '') {
   togglePresenter(ok && !(hostMode && active?.scene === hostMode && introAvailable))
 }
 host.onclick = () => togglePresenter(!hosted)
-const spectrum = new Uint8Array(512)
 function direction(output) {
   if (!showPresenter()) return null
-  const speaking = active.phase === 'live' && !!active.subtitle
-  let low = 0, high = 0
-  if (speaking && output?.active) {
-    output.analyser.getByteFrequencyData(spectrum)
-    const hz = output.context.sampleRate / output.analyser.fftSize
-    for (let i=1; i<spectrum.length && i*hz<3600; i++) {
-      const strength = Math.pow(10,(spectrum[i]-255)/73)
-      if (i*hz < 850) low += strength
-      if (i*hz > 1400) high += strength
-    }
-  }
-  return {shot,time:active.time/1000,paused:active.phase === 'paused',speaking,low,high}
+  return voiceCue(active,output,shot,active.phase === 'live' && !!active.subtitle)
 }
 
 // Keep the presenter in the snowy window, with an uncropped detail shot on the left.
@@ -355,4 +344,4 @@ Promise.all([decode(wear),decode(hold),decode(source,'avif'),scarfView(glb).catc
     status.textContent = '雪屋素材未能加载，请检查浏览器是否支持 AVIF。'
     for (const b of buttons) b.disabled = true
   })
-globalThis.OpenLiveCabin = { scene, single, hostMode, update, bind, prepareIntro, VoiceOutput, avatar, mountAvatar, hostReady, direction, clips:clips && indexSuffixes(clips) }
+globalThis.OpenLiveCabin = { scene, single, hostMode, update, bind, prepareIntro, VoiceOutput, avatar, mountAvatar, hostReady, direction, programCue, clips:clips && indexSuffixes(clips) }

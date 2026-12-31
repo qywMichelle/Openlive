@@ -7,7 +7,8 @@ if (cabin?.hostMode) scenes.push(cabin.hostMode)
 const byId = id => document.getElementById(id)
 const scene = byId('scene'), auto = byId('auto'), feed = byId('feed')
 const text = byId('text'), author = byId('author'), stage = byId('stage')
-const showShot = ProductShots.mount(byId('productShot'))
+const productShot = byId('productShot'), programCard = byId('programCard')
+const showShot = ProductShots.mount(productShot)
 const start = byId('start'), subtitle = byId('subtitle')
 const viewer = byId('viewer')
 const brain = byId('brain')
@@ -168,8 +169,12 @@ async function loadAvatar(url) {
   const previous = byId('avatarCanvas')
   const canvas = previous.cloneNode(false)
   try {
-    const { mountAvatar } = preview || cabin || await import('./avatar.js')
-    const release = await mountAvatar(canvas, url, () => output?.level() || 0, () => cabin?.direction(output))
+    const { mountAvatar, programCue } = preview || cabin || await import('./avatar.js')
+    const release = await mountAvatar(canvas, url, () => output?.level() || 0, () => {
+      if (!sim.scene.rundown) return cabin?.direction(output)
+      const detail = !productShot.hidden || !programCard.hidden
+      return programCue?.(sim,output,detail)
+    })
     unmount?.()
     unmount = release
     previous.replaceWith(canvas)
@@ -181,10 +186,10 @@ async function loadAvatar(url) {
     }
     currentAvatar = typeof url !== 'string' || url.startsWith('blob:') ? '' : url
     cast.options[0].textContent = currentAvatar ? '选择形象' : '本地 VRM'
-    setText('avatarState', '3D 已就绪')
+    setText('avatarState', '3D 主播已就绪')
   } catch (err) {
     if (!unmount) cabin?.hostReady(false,err.message)
-    setText('avatarState', '形象加载失败')
+    setText('avatarState', unmount ? '加载失败，保留原形象' : '加载失败，使用插画')
   } finally {
     cast.value = currentAvatar
     cast.disabled = false
@@ -488,14 +493,12 @@ function render() {
     ? '开播后向 MaaS 发送当前主题、讲稿片段和待匹配的弹幕与题目。答案使用节目单原文。'
     : '当前按原稿试播。开启后可换语气讲解，也能识别同一个问题的不同问法。')
   const card = Rundowns.card(sim)
-  const showing = showShot(sim,card)
-  const note = byId('programCard')
-  note.hidden = !card
-  note.classList.toggle('withShot',showing)
+  showShot(sim,card)
+  programCard.hidden = !card
   if (card) {
     const fields = [current.step,card.heading,card.note]
     fields.forEach((value,i)=>{
-      if (note.children[i].textContent !== value) note.children[i].textContent = value
+      if (programCard.children[i].textContent !== value) programCard.children[i].textContent = value
     })
   }
   audioOn.disabled = active || !VoiceOutput

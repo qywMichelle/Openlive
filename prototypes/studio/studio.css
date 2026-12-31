@@ -495,7 +495,7 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
 #programMode span { flex:1 1 280px; line-height:1.6 }
 #programTone { background:white; padding:4px 7px; border-radius:7px; color:#442986 }
 
-#programCard.withShot { display:none }
+#productShot:not([hidden]) ~ #programCard { display:none }
 #stage.rundown { container-type:size }
 #productShot {
   position:absolute; right:3.2%; top:15%; width:min(28%,49cqh); z-index:2; pointer-events:none;
@@ -568,4 +568,17 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
   #visionList section { grid-template-columns:1fr; gap:9px; padding:12px }
   #visionList .shotThumb { width:130px }
   #visionDialog small { font-size:11px }
+}
+
+/* Make room for the current visual without resizing the WebGL buffer. */
+#stage.rundown #avatarCanvas { transition:transform .38s ease-in-out }
+#stage.rundown:has(#productShot:not([hidden]),#programCard:not([hidden])) #avatarCanvas {
+  transform:translateX(-14%)
+}
+@container (aspect-ratio < 1) {
+  #stage.rundown #productShot { top:8%; width:30% }
+  #stage.rundown #programCard { top:9%; width:30% }
+}
+@media(prefers-reduced-motion:reduce) {
+  #stage.rundown #avatarCanvas { transition:none }
 }

@@ -5,9 +5,13 @@ export function armPose(side, shot, t, emphasis) {
   const sign = right ? -1 : 1
   const exhibit = ['model','source','label'].includes(shot)
   const wave = .5 + .5 * Math.sin(t * 2.3 + (right ? .7 : 3.6))
-  const open = right && exhibit
-  const lift = emphasis * (right || shot === 'hold' ? .55 + .45 * wave : .21 + .45 * wave)
-  const sweep = open ? .14 : .04
+  // The rundown inset is on screen right, opposite the snow scene's product.
+  const detail = shot === 'detail'
+  const open = right ? exhibit : detail
+  const beat = right || shot === 'hold' ? .55 + .45 * wave : .21 + .45 * wave
+  const display = right ? .18 : .8 + .2 * wave
+  const lift = emphasis * (detail ? display : beat)
+  const sweep = detail && open ? .37 : open ? .14 : .04
   return {
     upper: [sign * (.22 + sweep*lift), -1, .14 + .26*lift],
     lower: [sign * (-.61 + lift*(.46 + sweep)), .08 + lift*(.99 + .36*wave), .88 - .21*lift],

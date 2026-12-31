@@ -31,6 +31,14 @@ python3 scripts/export_studio.py --coffee > dist/OpenLive-Programs.html
 `prototypes/studio/.venv/bin/python -B prototypes/studio/local.py --llm offline --voice kokoro --models-dir "$MODELS"`，
 打开 <http://127.0.0.1:8113/?program=coffee>。
 
+### 节目单数字人
+
+按下文安装本机语音与形象，确认在 `prototypes/studio` 下执行过 `npm ci` 和 `npm run build`。启动带语音的本机服务，打开 `?program=coffee`。默认加载模型目录中的 `avatar.vrm`。可在画面下换样例形象、加载本机 VRM 或换布景。选择只作用于本页，刷新后恢复默认。已有节目单无需转换。模型和形象选择不写入节目文件。
+
+- 播放时根据实际音量和频谱估计口型。主播讲到细节时让出右侧，配合商品图或提示卡。收到提问后面向观众，回答中也能触发商品图。部分旧版 VRM 仅支持基础动作。
+- 暂停、预合成、接管等待及仅字幕期间不驱动口型。接管后输入「人工发言」仍可用同一语音和形象。首次形象加载失败用插画，换人失败保留原形象。未构建 VRM 模块也能进行本地试播。
+- 本机 VRM 使用现有播放器，不上传形象，不生成真人视频，不自动启用 DeepSeek 或 GPU。雪屋的专用开场和动作素材仅供原场景使用。
+
 ### 按口播展示商品图
 
 先用手冲咖啡示例开播。主播讲到「十五克」「水流」「研磨」时，画面右侧会分别出现电子秤、注水和磨豆机示意图。小窗会自动放大，也可点右上角的 × 提前收起。本地原稿、DeepSeek 主持和独立字幕页都能使用。

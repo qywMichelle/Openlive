@@ -50,7 +50,7 @@ test('speech shapes conserve opening and close on silence', async () => {
 test('presentation moves the product-side wrist with a feasible elbow angle', async () => {
   const { armPose } = await import('./gestures.mjs')
   for (const side of ['right','left']) {
-    for (const shot of ['wear','hold','source','model','label']) {
+    for (const shot of ['wear','hold','source','model','label','detail','reply','return','explain']) {
       for (let i=0; i<200; i++) {
         const {upper,lower} = armPose(side,shot,i/12,i/200)
         const dot = upper.reduce((s,v,j)=>s+v*lower[j],0)

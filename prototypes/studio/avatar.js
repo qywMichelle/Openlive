@@ -1,6 +1,7 @@
 // Built locally with npm run build. Only the player supplies volume; the avatar never starts audio.
 import * as THREE from 'three'
 import { armPose, mouthPose } from './gestures.mjs'
+export { programCue } from './presenter.mjs'
 import { framing, restingArms } from './framing.mjs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
@@ -131,7 +132,7 @@ export async function mountAvatar(canvas, url, getLevel, direction = () => null)
       happy.overrideMouth !== 'block' && happy.overrideBlink !== 'block'
     let last = performance.now()
     let time = 0, blinkAt = 2.3, mouth = 0, speech = 0
-    let presenting = false, lift = 0
+    let presenting = false, lift = 0, attention = 0, reply = 0
     function animate(now) {
       const delta = THREE.MathUtils.clamp((now - last) / 1000, 0, .08)
       last = now
@@ -171,11 +172,14 @@ export async function mountAvatar(canvas, url, getLevel, direction = () => null)
       // Slow envelope for emphasis so syllables never shake the whole head.
       speech = THREE.MathUtils.damp(speech, mouth, 4, delta)
       if (canSmile) happy.weight = (.06 + .12 * speech) * (1 - blink)
+      // A small glance toward the detail at screen right. Face the viewer for answers.
+      attention = THREE.MathUtils.damp(attention, cue?.shot === 'detail' ? 1 : 0, 6, delta)
+      reply = THREE.MathUtils.damp(reply, cue?.shot === 'reply' ? 1 : 0, 6, delta)
       const breath = Math.sin(time * 1.55)
       const sway = Math.sin(time * .68)
-      chest.rotation.set(-.019 * breath, -.085 + .035 * sway, .014 * sway)
-      head.rotation.set(.018 * breath + speech * (.025 + .046 * Math.sin(time * 4.2)),
-        .085 + .032 * Math.sin(time * .91), .025 + .035 * Math.sin(time * .82))
+      chest.rotation.set(-.019 * breath, -.085 + .035 * sway + .07 * attention, .014 * sway)
+      head.rotation.set(.018 * breath + speech * (.025 + (.046 + .04 * reply) * Math.sin(time * 4.2)),
+        .085 + .13 * attention + .032 * Math.sin(time * .91), .025 + .035 * Math.sin(time * .82))
       vrm.update(delta)
       renderer.render(scene, camera)
       frame = requestAnimationFrame(animate)

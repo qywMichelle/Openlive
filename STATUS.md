@@ -1,6 +1,11 @@
-# OpenLive v0.9 · 本机看图编排
+# OpenLive v0.9 · 节目单数字人
 
-2026-12-31。Mac 8132 当前使用 .worktrees/studio-05，分支 feat/studio-05-vision，基于 b75817b。仅本地，未合并或推送。
+2026-12-31。Mac 8133 使用 .worktrees/studio-06，分支 feat/studio-06-presenter，基于 f342927。仅本地，未合并或推送。
+
+## STUDIO-06 · 节目单数字人
+
+- [8133 试播](http://127.0.0.1:8133/?program=coffee) 与本机「启动OpenLive-节目单数字人.command」。[功能及复验](docs/tasks/studio-06-presenter.md)。VRM 随播放中的声音和商品细节动作，支持人工发言，保留原节目单 v1。8132 原节目库独立保留，先开 8132 再开 8133 可选用原主持模型。
+- 新 QS 上 18 份清单文件存在且非空，八卡忙，未确认可复用的旧推理环境。下一步在安排 GPU 窗口前确认作业归属、环境和权重校验，先用替身复验跨端取消。未启动云端实验。
 
 ## STUDIO-05 · 新节目入口
 
