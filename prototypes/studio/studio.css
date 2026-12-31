@@ -582,3 +582,67 @@ h1 small { font-weight:600; letter-spacing:0; color:#6951c9; background:#eeeaff;
 @media(prefers-reduced-motion:reduce) {
   #stage.rundown #avatarCanvas { transition:none }
 }
+
+/* Quick studio. Keep host images and room choices separate from the rundown. */
+#quickOpen { height:39px; padding:0 14px; border-radius:10px }
+#quickOpen svg { width:15px }
+#quickDialog { width:min(950px,96%); padding:0; max-height:92dvh; border:none; box-shadow:0 26px 90px #1515324d }
+#quickDialog header, #quickDialog footer { display:flex; align-items:center; gap:12px; padding:16px 24px; background:white }
+#quickDialog header { justify-content:space-between }
+#quickHeading { font-size:20px }
+#quickClose { font-size:24px; width:32px; height:32px; background:#f4f4fa; border-radius:50% }
+.quickGrid { display:grid; grid-template-columns:minmax(300px,1fr) 1.48fr }
+.quickForm, .quickReview { padding:22px 24px; min-width:0 }
+.quickForm fieldset { border:0; margin:0; padding:0; min-width:0 }
+.quickForm fieldset+fieldset { margin-top:22px }
+.quickForm legend { font-weight:650; margin-bottom:10px; display:flex; align-items:center; gap:8px }
+.quickForm legend b { display:grid; place-items:center; font-size:12px; width:22px; height:22px; color:#5634c7; background:#f0ecff; border-radius:50% }
+.quickForm fieldset>div { display:flex; flex-wrap:wrap; gap:7px }
+.quickForm button, #quickLoad { padding:8px 11px; font-size:13px; border-radius:9px; border:1px solid #dcdbea; background:white }
+.quickForm [aria-pressed=true] { color:#5733c9; border-color:#8567ed; background:#f2efff }
+.quickForm select, #quickName, #quickFacts { display:block; width:100%; padding:9px; background:#fafafe; border:1px solid #dcdbea; border-radius:8px; font:inherit }
+#quickFacts { resize:vertical; font-size:13px }
+#quickCustom { margin-top:9px }
+#quickName { flex:1 1 100px }
+#quickSizeRow { display:flex; align-items:center; gap:12px; font-size:12px; color:#62598a }
+#quickSize { flex:1; accent-color:var(--violet) }
+.quickReview { background:#f4f4fa; display:grid; align-content:center; gap:13px }
+#quickHostNote, .quickReview>p { font-size:12px; color:#6b6982; line-height:1.6; margin:8px 0 0 }
+#quickLayer, #quickPreview { overflow:hidden; background:center/cover no-repeat #292448 }
+#quickLayer { position:absolute; inset:0 }
+#quickPreview { position:relative; aspect-ratio:1.84; width:100%; border-radius:12px; isolation:isolate }
+#quickPreview>span { position:absolute; left:3%; top:6%; font-size:11px; border-radius:20px; padding:4px 10px; color:white; background:#14142b99 }
+.quickSubject { position:absolute; left:50%; bottom:0; width:auto; transform:translateX(-50%); pointer-events:none; transition:left .35s ease }
+.quickSubject.quickModel { width:100%; object-fit:contain }
+#quickPreview:has(#quickPreviewItem:not(:empty)) .quickSubject,
+#stage.quickScene:has(#productShot:not([hidden]),#programCard:not([hidden])) .quickSubject { left:36% }
+#quickPreviewItem { position:absolute; right:3.2%; width:27%; top:15%; background:white; padding:4px; border-radius:10px }
+#quickPreviewItem:empty { display:none }
+#quickPreviewItem>* { width:100%; display:block; height:auto; aspect-ratio:4/3; object-fit:contain; border-radius:7px; stroke:none }
+.quickScript { padding:13px 16px; background:white; border-radius:12px; overflow-wrap:anywhere }
+#quickCount { color:#716b87; margin-left:10px; font-size:12px; white-space:nowrap }
+#quickLine { margin:6px 0 0; line-height:1.65; font-size:13px }
+#quickDialog footer { position:sticky; bottom:0; z-index:1; border-top:1px solid var(--line) }
+#quickStatus { margin-right:auto; color:#625d79; font-size:13px }
+#quickStatus.warning { color:#ab2340 }
+#quickGo { width:auto; padding:0 17px }
+#quickDialog button:disabled { opacity:.5 }
+#stage.quickScene::after { content:''; position:absolute; inset:0; background:linear-gradient(transparent 68%,#14132c99); pointer-events:none }
+#stage.quickScene :is(.overlay,#subtitle) { z-index:1 }
+#stage.quickScene .room, #stage.photoScene #avatarCanvas,
+.quickScene ~ #media #backdrop, .photoScene ~ #media :is(#pickAvatar,#cast,#avatarState) { display:none }
+@media(max-width:760px) {
+  .quickGrid { display:flex; flex-direction:column }
+  .quickReview { order:-1; gap:8px }
+  .quickForm,.quickReview,#quickDialog footer,#quickDialog header { padding:12px 15px }
+  #quickDialog footer { gap:8px; flex-wrap:wrap; justify-content:flex-end }
+  #quickStatus { font-size:12px; flex:1 1 112px }
+  #quickGo { padding:0 10px }
+  .quickReview>p { margin:0 }
+  .quickForm fieldset+fieldset { margin-top:14px }
+}
+@media(prefers-reduced-motion:reduce) { .quickSubject { transition:none } }
+
+#quickDetails { font-size:13px; margin-top:8px }
+#quickDetails summary { cursor:pointer; color:#6040be }
+#quickCopy { margin-top:9px; line-height:1.7; white-space:pre-line; max-height:180px; overflow-y:auto }

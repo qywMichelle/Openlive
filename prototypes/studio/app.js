@@ -75,6 +75,7 @@ async function refreshBrain() {
   } catch { /* The local simulator remains available. */ }
   if (brain.disabled) return
   byId('visionOpen').hidden = !visionAvailable
+  showQuick()
   const changed = sim.scene.rundown ? programName !== programModel
     : sim.scene === cabin?.hostMode && cabinName !== cabinModel
   programModel = programName
@@ -94,6 +95,15 @@ function modelOption(selected) {
   onlineOption.textContent = selected.rundown && !name ? '节目单 · 仅本地' : name ? '模型 · ' + name : '模型 · 未连接'
 }
 
+let openOnReady = new URLSearchParams(location.search).get('setup') === '1'
+function showQuick() {
+  const button=byId('quickOpen')
+  button.hidden = byId('visionOpen').hidden || !VoiceOutput || !!cabin
+  if (openOnReady && !button.hidden) {
+    openOnReady = false
+    button.click()
+  }
+}
 let mediaRequested = false, VoiceOutput, output, unmount, voiceName
 const audioOn = byId('audioOn')
 const rate = byId('rate')
@@ -145,6 +155,7 @@ async function setupMedia(info) {
   } catch {
     setText('audioState', '无法加载语音组件')
   }
+  showQuick()
   render()
 }
 
@@ -187,6 +198,7 @@ async function loadAvatar(url) {
     currentAvatar = typeof url !== 'string' || url.startsWith('blob:') ? '' : url
     cast.options[0].textContent = currentAvatar ? '选择形象' : '本地 VRM'
     setText('avatarState', '3D 主播已就绪')
+    refreshQuick()
   } catch (err) {
     if (!unmount) cabin?.hostReady(false,err.message)
     setText('avatarState', unmount ? '加载失败，保留原形象' : '加载失败，使用插画')
@@ -483,7 +495,7 @@ function render() {
   const buffered = current?.track?.parts?.some(part => part.start != null)
   const live = phase === 'live', paused = phase === 'paused'
   const active = live || paused
-  byId('visionOpen').disabled = byId('programEdit').disabled = active
+  byId('quickOpen').disabled = byId('visionOpen').disabled = byId('programEdit').disabled = active
   const programAI = brain.value === 'ai' && !!programModel && !!sim.scene.rundown
   byId('programMode').hidden = !programModel || !sim.scene.rundown
   byId('programAI').disabled = byId('programTone').disabled = active
@@ -589,6 +601,12 @@ function reset() {
   const selected = scenes[scene.selectedIndex]
   document.title = (selected.product ? '云雀 75 · 3D 专场' : selected.title) + ' · OpenLive Studio'
   stage.classList.toggle('rundown',!!selected.rundown)
+  const layout = selected.id==='program-quick' && quickLayout
+  const layer = byId('quickLayer')
+  layer.hidden = !layout
+  stage.classList.toggle('quickScene',!!layout)
+  stage.classList.toggle('photoScene',!!layout?.photo)
+  if (layout) QuickStudio.paint(layer,layout)
   modelOption(selected)
   // A fixed-script interruption skips the rest of a chapter. C4 needs resumable turns.
   const singleTake = selected === cabin?.single
@@ -640,9 +658,14 @@ if (new URLSearchParams(location.search).get('program') === 'coffee' || document
   scene.value = 'program-coffee'
   auto.checked = false
 }
-const openEditor = installProgramEditor(()=>sim.scene.rundown, data=>{
+let quickLayout
+function loadProgram(data,layout) {
   if (scene.disabled) return
-  const custom = Rundowns.scene(data,'program-local')
+  const custom = Rundowns.scene(data,layout?'program-quick':'program-local')
+  if (layout) {
+    quickLayout=layout
+    custom.title='快速开播 · '+data.title
+  }
   const index = scenes.findIndex(item=>item.id===custom.id)
   if (index < 0) {
     scenes.push(custom)
@@ -655,7 +678,22 @@ const openEditor = installProgramEditor(()=>sim.scene.rundown, data=>{
   scene.value = custom.id
   auto.checked = false
   scene.onchange()
+}
+const refreshQuick = installQuickStudio({
+  snapshot:()=>unmount?.preview?.(),
+  current:()=>scene.value==='program-coffee'?null:sim.scene.rundown,
+  launch(data,layout,play) {
+    if (scene.disabled) return
+    loadProgram(data,layout)
+    stage.scrollIntoView({block:'nearest'})
+    if (play) {
+      audioOn.checked=true
+      start.click()
+    }
+  }
 })
+const openEditor = installProgramEditor(()=>sim.scene.rundown,
+  data=>loadProgram(data,scene.value==='program-quick' ? quickLayout : null))
 installPhotoDraft(openEditor)
 for (const select of [author, viewer]) {
   viewers.forEach(name => select.add(new Option(name)))

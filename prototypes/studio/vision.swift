@@ -2,6 +2,7 @@
 import Foundation
 import ImageIO
 import Vision
+import CoreImage
 
 let input = FileHandle.standardInput.readDataToEndOfFile()
 guard input.count <= 144000, input.starts(with: [0xff,0xd8,0xff]),
@@ -12,6 +13,21 @@ guard input.count <= 144000, input.starts(with: [0xff,0xd8,0xff]),
       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { exit(2) }
 
 let handler = VNImageRequestHandler(cgImage: image)
+// Portraits only need a matte. Skip classification and OCR entirely.
+if CommandLine.arguments.dropFirst().first == "--portrait" {
+    let segment = VNGeneratePersonSegmentationRequest()
+    segment.qualityLevel = .accurate
+    segment.outputPixelFormat = kCVPixelFormatType_OneComponent8
+    do { try handler.perform([segment]) } catch { exit(3) }
+    guard let pixels = segment.results?.first?.pixelBuffer else { exit(3) }
+    let mask = CIImage(cvPixelBuffer: pixels)
+    let context = CIContext(options: [.workingColorSpace: NSNull()])
+    guard let png = context.pngRepresentation(of: mask, format: .L8,
+                                               colorSpace: CGColorSpaceCreateDeviceGray()) else { exit(3) }
+    FileHandle.standardOutput.write(png)
+    exit(0)
+}
+
 let classify = VNClassifyImageRequest()
 let attention = VNGenerateAttentionBasedSaliencyImageRequest()
 let ocr = VNRecognizeTextRequest()

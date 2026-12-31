@@ -24,6 +24,7 @@ ASSETS = {
     "rundown.js",
     "editor.js",
     "vision.js",
+    "quickstart.js",
     "room.svg",
     "studio.css",
 }

@@ -23,6 +23,21 @@
   <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
   <symbol id="wave" viewBox="0 0 24 24"><path d="M3 11v3m5-7v10m4-14v18m4-14v10m5-7v4" stroke-width="2.5"/></symbol>
   <!-- Built-in coffee diagrams. The same symbols appear in the shot editor and on stage. -->
+  <symbol id="demo-scarf" viewBox="0 0 240 180">
+    <rect width="240" height="180" fill="#f4e9d9"/>
+    <g transform="rotate(14 120 90)" stroke="none">
+      <path d="M62 52h64v105H62zM114 30h58v105h-58z" fill="#ce9864"/>
+      <path d="M63 156v12m9-12v12m9-12v12m9-12v12m9-12v12m9-12v12m9-12v12m9-12v12M129 134v12m9-12v12m9-12v12m9-12v12m9-12v12" stroke="#a76a46" stroke-width="4"/>
+      <path d="M75 72v85m34-85v85m32-85v63M62 99h110m-110 26h110m-110 21h64" stroke="#55352a" opacity=".77" stroke-width="9"/>
+      <path d="M84 76v81m34-81v81m34-81v59M62 110h110m-110 26h64" stroke="#ffebc8" stroke-width="5"/>
+      <path d="M94 76v81m68-81v59M62 116h110" stroke="#aa2822" stroke-width="2"/>
+      <path stroke="#573327" stroke-width="2" d="M126 73v64"/>
+      <rect x="51" y="16" width="134" height="66" rx="19" fill="#dba875" stroke="#9e6745" stroke-width="3"/>
+      <path d="M74 17v64m43-64v64m43-64v64M52 39h132m-132 26h132" stroke="#56382d" opacity=".79" stroke-width="10"/>
+      <path d="M86 17v64m43-64v64m43-61v58M52 50h132" stroke="#fff0d5" stroke-width="5"/>
+      <path d="M97 17v64m43-64v64M52 56h132" stroke="#a02620" stroke-width="2"/>
+    </g>
+  </symbol>
   <symbol id="demo-scale" viewBox="0 0 240 180">
     <rect width="240" height="180" fill="#ffefd7"/>
     <ellipse cx="121" cy="151" rx="87" ry="10" fill="#ebcfaf"/>
@@ -89,6 +104,7 @@
     <label class="selector"><svg><use href="#layers"/></svg>
       <select id="scene" aria-label="试播场景"></select><svg><use href="#down"/></svg>
     </label>
+    <button id="quickOpen" class="primary" hidden><svg><use href="#play"/></svg>快速开播</button>
     <button id="visionOpen" hidden><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M4 16l5-5 4 4 3-3 5 5"/><circle cx="16" cy="9" r="1"/></svg>看图编排</button>
     <button id="programEdit"><svg><use href="#book"/></svg>编辑节目单</button>
     <label class="switch"><input type="checkbox" id="auto" checked>自动弹幕</label>
@@ -118,6 +134,7 @@
           <canvas id="productCanvas" aria-label="云雀 75 三维模型，可左右拖动旋转"></canvas>
           <div class="productInfo"><strong>云雀 75</strong> <span id="shotName"></span> <small>模拟价 ¥269</small></div>
         </div>
+        <div id="quickLayer" hidden><img class="quickSubject" alt="主播照片" hidden></div>
         <canvas id="avatarCanvas" aria-label="3D 虚拟主播" hidden></canvas>
         <canvas id="snowCanvas" width="1600" height="900" aria-label="圣诞雪屋围巾展示" hidden></canvas>
         <div class="overlay"><div class="badge"><i></i><b id="state"></b><time id="clock"></time></div>
@@ -319,6 +336,50 @@
     <span id="visionStatus" role="status"></span><button id="visionApply" class="primary" disabled>编辑节目单</button>
   </div>
 </dialog>
+<dialog id="quickDialog" aria-labelledby="quickHeading">
+  <header><h2 id="quickHeading">搭建直播间</h2><button id="quickClose" aria-label="关闭搭建">×</button></header>
+  <div class="quickGrid">
+    <div class="quickForm">
+      <fieldset><legend><b>1</b>主播</legend>
+        <div><button id="quickVRM" aria-pressed="true">当前 3D 主播</button>
+          <button id="quickPickHost" aria-pressed="false">＋ 主播照片</button>
+          <input id="quickHost" type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
+        </div>
+        <p id="quickHostNote">3D 主播跟随语音做口型和手势。</p>
+        <label id="quickSizeRow" hidden>人物大小<input type="range" id="quickSize" min="60" max="155" step="1" value="96"></label>
+      </fieldset>
+      <fieldset><legend><b>2</b>背景</legend>
+        <div><button id="quickDusk" aria-pressed="true">暮色电台</button>
+          <button id="quickNight" aria-pressed="false">经典星空</button>
+          <button id="quickPickRoom" aria-pressed="false">＋ 背景图</button>
+          <input id="quickRoom" type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
+        </div>
+      </fieldset>
+      <fieldset><legend><b>3</b>选品</legend>
+        <select id="quickChoice" aria-label="选择商品或节目">
+          <option value="coffee">手冲咖啡套装 · 示例</option>
+          <option value="scarf">驼色格纹围巾 · 示例</option>
+          <option value="custom">我的商品</option>
+        </select>
+        <div id="quickCustom" hidden>
+          <button id="quickPickItem">＋ 商品图</button><input id="quickItem" type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
+          <input id="quickName" placeholder="商品名称" maxlength="16" aria-label="商品名称">
+          <textarea id="quickFacts" placeholder="可选，填入已确认的卖点，每行一条，最多 3 条" rows="2" maxlength="245" aria-label="商品卖点"></textarea>
+        </div>
+      </fieldset>
+    </div>
+    <section class="quickReview">
+      <div id="quickPreview"><img class="quickSubject" alt="" hidden>
+        <span>画面预览</span><div id="quickPreviewItem"></div></div>
+      <div class="quickScript"><strong id="quickTitle"></strong><span id="quickCount"></span>
+        <p id="quickLine"></p>
+        <details id="quickDetails"><summary>查看全部讲稿和问答</summary><div id="quickCopy"></div></details></div>
+      <p>仅在这台 Mac 上合成与试播。请使用已获授权的素材，主播和背景不会写入节目单。开播前请核对商品信息。</p>
+    </section>
+  </div>
+  <footer><span id="quickStatus" role="status"></span>
+    <button id="quickLoad">只载入</button><button id="quickGo" class="primary"><svg><use href="#play"/></svg>立即试播</button></footer>
+</dialog>
 <dialog id="programEditor" aria-labelledby="editorTitle">
   <div class="editorTop">
     <div class="row"><h2 id="editorTitle">编辑节目单</h2><button id="programClose" aria-label="关闭节目单">×</button></div>
@@ -357,6 +418,7 @@
 <script src="rundown.js"></script>
 <script src="editor.js"></script>
 <script src="vision.js"></script>
+<script src="quickstart.js"></script>
 <script src="agent.js"></script>
 <script src="app.js"></script>
 </body>

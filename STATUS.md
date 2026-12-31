@@ -1,11 +1,13 @@
-# OpenLive v0.9 · 节目单数字人
+# OpenLive v0.9 · 快速开播
 
-2026-12-31。Mac 8133 使用 .worktrees/studio-06，分支 feat/studio-06-presenter，基于 f342927。仅本地，未合并或推送。
+2026-12-31。Mac 8135 使用 .worktrees/studio-07，分支 feat/studio-07-quickstart，基于 a5c9f66。仅本地，未推送或合入主线。
+
+- [8135 快速开播](http://127.0.0.1:8135/?program=coffee&setup=1)，本机「启动OpenLive-快速开播.command」。[验收记录](docs/tasks/studio-07-quickstart.md)。照片静态抠像或 VRM 主播，内置或自选背景，单品图片与卖点，支持弹幕和商品特写。只在本机试播。
+- 新 QS 已在另一个限时窗口完成授权雪屋五卡验证和 Mac 实播，窗口已过期。未推广到任意人物或产品。下一步需解决新画面授权、身份一致性与动态口型的等待时间。
 
 ## STUDIO-06 · 节目单数字人
 
 - [8133 试播](http://127.0.0.1:8133/?program=coffee) 与本机「启动OpenLive-节目单数字人.command」。[功能及复验](docs/tasks/studio-06-presenter.md)。VRM 随播放中的声音和商品细节动作，支持人工发言，保留原节目单 v1。8132 原节目库独立保留，先开 8132 再开 8133 可选用原主持模型。
-- 新 QS 上 18 份清单文件存在且非空，八卡忙，未确认可复用的旧推理环境。下一步在安排 GPU 窗口前确认作业归属、环境和权重校验，先用替身复验跨端取消。未启动云端实验。
 
 ## STUDIO-05 · 新节目入口
 
@@ -22,7 +24,6 @@
 
 - [8131 通用试播](http://127.0.0.1:8131/?host=1&program=coffee&opening=coat)和旧版 8130 并存。本机「启动OpenLive-节目单.command」可重开。选编辑节目单可建新场、手动保存到当前浏览器、导出或导入。刷新后需打开保存的节目再载入。新节目仅走讲稿和已配置问答，雪屋独立使用自己的素材与可选文字服务。
 - [架构说明](docs/ARCHITECTURE.md)和[任务验收](docs/tasks/studio-01-programs.md)记录边界及复验方法。401 项测试、Ruff、私有构建和 Chrome 咖啡、雪屋、空白新建与本机保存通过。使用本地 Kokoro 和无声输出，未验收扬声器听感、真实 DeepSeek 和 GPU。
-- 启动器、素材、模型和离线导出只保留在 Mac。下一步建议先做节目单的本地图片绑定，沿用播放进度驱动展示。
 
 ## AVA-28 雪屋答后过渡与文字小助手
 

@@ -1,6 +1,6 @@
 // The director observes playback only. It never subscribes to a draft or a model request.
 const ProductShots = (() => {
-  const builtins = new Set(['scale','pour','grinder'])
+  const builtins = new Set(['scale','pour','grinder','scarf'])
   const isPhoto = src=>typeof src==='string' && src.startsWith('data:image/jpeg;base64,')
   const imageOK = src=>builtins.has(src) || (isPhoto(src) && src.length <= 192000 &&
     /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(src))

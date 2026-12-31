@@ -71,6 +71,36 @@ class VisionTests(unittest.TestCase):
                 self.client.post(PATH, headers=HEADERS, content=PHOTO).status_code, 504
             )
 
+    def test_portrait_is_local_only_and_returns_a_mask_without_ocr(self):
+        path = "/api/program/portrait"
+        other = TestClient(local.create_app(), base_url=HEADERS["origin"])
+        self.assertEqual(other.post(path, headers=HEADERS, content=PHOTO).status_code, 404)
+        png = b"\x89PNG\r\n\x1a\nmask"
+        with patch.object(vision.subprocess, "run") as run:
+            for hdr, body, code in [
+                ({"origin": "http://other"}, PHOTO, 403),
+                ({"x-openlive": ""}, PHOTO, 403),
+                ({"content-type": "text/plain"}, PHOTO, 415),
+                ({}, PHOTO[:-3], 422),
+                ({}, b"x" * 144001, 413),
+            ]:
+                self.assertEqual(
+                    self.client.post(path, headers=HEADERS | hdr, content=body).status_code, code
+                )
+            run.assert_not_called()
+            run.return_value = Mock(returncode=0, stdout=png)
+            res = self.client.post(path, headers=HEADERS, content=PHOTO)
+            self.assertEqual(res.content, png)
+            self.assertEqual(res.headers["content-type"], "image/png")
+            self.assertEqual(res.headers["cache-control"], "no-store")
+            self.assertEqual(run.call_args.args[0], [str(vision.HELPER), "--portrait"])
+            self.assertEqual(run.call_args.kwargs["input"], PHOTO)
+            for bad in [b"private", png + b"x" * 1500000]:
+                run.return_value = Mock(returncode=0, stdout=bad)
+                res = self.client.post(path, headers=HEADERS, content=PHOTO)
+                self.assertEqual(res.status_code, 503)
+                self.assertNotIn(b"private", res.content)
+
     def test_vision_alone_is_offline_and_requires_the_local_build(self):
         with (
             patch.object(local.uvicorn, "run") as run,

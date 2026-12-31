@@ -136,6 +136,10 @@ export async function mountAvatar(canvas, url, getLevel, direction = () => null)
     function animate(now) {
       const delta = THREE.MathUtils.clamp((now - last) / 1000, 0, .08)
       last = now
+      if (canvas.isConnected && !canvas.clientWidth) {
+        frame = requestAnimationFrame(animate)
+        return
+      }
       time += delta
       const cue = direction()
       if (presenting !== !!cue) {
@@ -185,6 +189,12 @@ export async function mountAvatar(canvas, url, getLevel, direction = () => null)
       frame = requestAnimationFrame(animate)
     }
     animate(last)
+    // A single preview from the active renderer, without retaining a WebGL drawing buffer.
+    dispose.preview = () => {
+      resize()
+      renderer.render(scene,camera)
+      return canvas.toDataURL('image/png')
+    }
     return dispose
   } catch (error) {
     dispose()

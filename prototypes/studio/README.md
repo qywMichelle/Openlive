@@ -31,6 +31,23 @@ python3 scripts/export_studio.py --coffee > dist/OpenLive-Programs.html
 `prototypes/studio/.venv/bin/python -B prototypes/studio/local.py --llm offline --voice kokoro --models-dir "$MODELS"`，
 打开 <http://127.0.0.1:8113/?program=coffee>。
 
+### 快速开播
+
+Mac 用下文命令重新编译 Vision 工具、准备 Kokoro 和可选的 VRM，再从 Studio 目录执行以下命令。
+
+```sh
+.venv/bin/python -B local.py --vision --llm offline --voice kokoro --port 8135 --models-dir "$MODELS"
+```
+
+[打开搭建面板](http://127.0.0.1:8135/?program=coffee&setup=1)，或在带本机识别和语音的普通 Studio 中点击「快速开播」。
+
+1. 选当前 3D 主播，或选一张有使用授权的清晰单人半身照。Mac Vision 在本机分离人物，可调大小。照片为静态合成，3D 主播支持口型与手势。
+2. 选布景或上传自己的背景。建议横图。人物、背景和商品图支持 JPG、PNG、WebP、AVIF，每张不超过 12 MiB。预览使用压缩副本，可能损失细节。
+3. 从咖啡、围巾、当前已载入的自定义节目中选一个，或选择「我的商品」。上传一张商品图并核对名称，可再补 3 条卖点，每条最多 80 字。本机识别的名称和颜色可能包含背景信息。识别不到名称时手填。更换不同商品图时先确认是否重置商品名称和卖点。
+4. 展开「查看全部讲稿和问答」核对内容。「立即试播」直接开启本机语音和预设问答。「只载入」可继续编辑节目单或手动选择可用的模型。旧版只读导出、雪屋及无语音入口不展示此面板。
+
+本机人物分离使用 POST /api/program/portrait，接收一张同源 JPEG 并返回 PNG 蒙版。背景不离开浏览器，人物与背景只在本页使用，刷新即清除。节目单只包含讲稿、问答、图卡和商品图。点「存到本机」才会保存节目，保存空间按端口隔离。试播不推流，不发送素材到云端推理，也不会自动选择在线文字模型。
+
 ### 节目单数字人
 
 按下文安装本机语音与形象，确认在 `prototypes/studio` 下执行过 `npm ci` 和 `npm run build`。启动带语音的本机服务，打开 `?program=coffee`。默认加载模型目录中的 `avatar.vrm`。可在画面下换样例形象、加载本机 VRM 或换布景。选择只作用于本页，刷新后恢复默认。已有节目单无需转换。模型和形象选择不写入节目文件。
@@ -424,7 +441,7 @@ python3 local.py
 ## Cowork 兼容
 
 可选中转模式沿用单进程 SSO 配对与原有 QS 配置。开发机上保留同目录的 `llm.py` 和 `worker.py`。部署包根目录仅使用 `relay/` 中的文件，`web/` 下放
-`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`program.js`、`shots.js`、`rundown.js`、`editor.js`、`vision.js`、`agent.js` 和 `app.js`。
+`index.html`、`studio.css`、`room.svg`、`simulation.js`、`library.js`、`desk.js`、`helper.js`、`program.js`、`shots.js`、`rundown.js`、`editor.js`、`vision.js`、`quickstart.js`、`agent.js` 和 `app.js`。
 开发机端的 `llm.py`、`worker.py`、`local.py`、`research.py` 和凭据不得进入部署包。中转服务必须置于可信身份网关后。
 
 先升级中转与 worker，再启用新版页面。开发机启动器需提供 `OPENLIVE_STUDIO_URL`、
